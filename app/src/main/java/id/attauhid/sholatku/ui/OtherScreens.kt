@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -797,17 +798,96 @@ private fun DalilBlock(d: Dalil, showTitle: Boolean = false) {
     }
 }
 
+private fun dalilGroupIcon(group: String): ImageVector = when (group) {
+    "Subuh" -> Icons.Filled.WbTwilight
+    "Dhuha" -> Icons.Filled.WbSunny
+    "Ashar" -> Icons.Filled.LightMode
+    "Maghrib" -> Icons.Filled.WbTwilight
+    "Isya" -> Icons.Filled.NightsStay
+    "Malam" -> Icons.Filled.Bedtime
+    "Saat Dibutuhkan" -> Icons.Filled.AutoAwesome
+    "Dzuhur & Jumat" -> Icons.Filled.Mosque
+    else -> Icons.AutoMirrored.Filled.MenuBook
+}
+
+private fun dalilGroupSubtitle(group: String): String = when (group) {
+    "Semua Shalat" -> "Fondasi waktu, bacaan umum, dan konsistensi"
+    "Subuh" -> "Fajar, qabliyah Subuh, dan bacaan Subuh para shahabat"
+    "Dhuha" -> "Selepas Syuruq hingga sebelum Dzuhur"
+    "Dzuhur & Jumat" -> "Dzuhur, Jumat, qabliyah–badiyah Dzuhur dan Jumat"
+    "Ashar" -> "Shalat wustha dan qabliyah Ashar"
+    "Maghrib" -> "Permulaan malam dan qabliyah Maghrib"
+    "Isya" -> "Isya, badiyahnya, dan atsar bacaan Isya"
+    "Malam" -> "Tahajjud, Witir, dan Tarawih"
+    "Saat Dibutuhkan" -> "Tanpa jadwal: masjid, istikharah, dan gerhana"
+    else -> ""
+}
+
+@Composable
+private fun DalilGroupHeader(group: String, count: Int) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(
+                dalilGroupIcon(group),
+                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f),
+                tint = MaterialTheme.colorScheme.primary,
+                size = 40.dp,
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    group,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    dalilGroupSubtitle(group),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            ) {
+                Text(
+                    "$count dalil",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DalilScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("Semua") }
     var expandedTitle by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val filtered = DalilData.all.filter { d ->
-        (filter == "Semua" || d.category == filter) &&
-            (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
-                d.source.contains(query, true) || d.explanation.contains(query, true))
-    }
+    // Disusun per shalat mengikuti perjalanan sehari (Subuh → … → Malam),
+    // dengan filter kategori dan pencarian yang tetap bekerja di dalamnya.
+    val grouped: List<Pair<String, List<Dalil>>> = DalilData.grouped().map { (group, items) ->
+        group to items.filter { d ->
+            (filter == "Semua" || d.category == filter) &&
+                (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
+                    d.source.contains(query, true) || d.explanation.contains(query, true) ||
+                    d.prayerGroup.contains(query, true))
+        }
+    }.filter { it.second.isNotEmpty() }
+    val shownCount = grouped.sumOf { it.second.size }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -818,7 +898,7 @@ fun DalilScreen() {
             ScreenHeader(
                 eyebrow = "Al-Qur'an & Hadits",
                 title = "Dalil & Sumber",
-                subtitle = "Dasar waktu shalat wajib, bacaan dalam shalat, dan anjuran shalat sunnah yang dipakai aplikasi. " +
+                subtitle = "Disusun per shalat mengikuti perjalanan sehari — dasar waktu, bacaan, dan sunnah tiap waktu. " +
                     "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
                     "Syarh Muslim untuk Muslim).",
             )
@@ -879,13 +959,13 @@ fun DalilScreen() {
         }
         item {
             Text(
-                "${filtered.size} dalil ditampilkan" +
+                "$shownCount dalil ditampilkan" +
                     if (query.isNotBlank()) " untuk “$query”" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (filtered.isEmpty()) {
+        if (grouped.isEmpty()) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 36.dp),
@@ -908,7 +988,11 @@ fun DalilScreen() {
                 }
             }
         }
-        items(filtered, key = { it.title }) { d ->
+        grouped.forEach { (group, groupItems) ->
+            stickyHeader(key = "dalil-header-$group") {
+                DalilGroupHeader(group = group, count = groupItems.size)
+            }
+            items(groupItems, key = { it.title }) { d ->
             val expanded = expandedTitle == d.title
             ChunkyCard(
                 containerColor = if (expanded) MaterialTheme.colorScheme.surfaceVariant
@@ -930,8 +1014,24 @@ fun DalilScreen() {
                             )
                             Tag(
                                 d.grade.substringBefore(" ("),
-                                container = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                container = when {
+                                    d.grade.startsWith("Al-Qur'an") ->
+                                        MaterialTheme.colorScheme.primary
+                                    d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    d.grade.startsWith("Sahih") ->
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                contentColor = when {
+                                    d.grade.startsWith("Al-Qur'an") ->
+                                        MaterialTheme.colorScheme.onPrimary
+                                    d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    d.grade.startsWith("Sahih") ->
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -991,6 +1091,7 @@ fun DalilScreen() {
                         )
                     }
                 }
+            }
             }
         }
         item {

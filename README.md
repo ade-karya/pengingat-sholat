@@ -25,7 +25,7 @@ aplikasi di Pengaturan (hanya saat tombol ditekan) — yang mengingatkan:
   (HR. Bukhari 6382), **Shalat Gerhana** (HR. Bukhari 1040, Muslim 901)
 
 Setiap shalat dilengkapi dalil Al-Qur'an/hadits (Arab, terjemahan, sumber, derajat) yang dapat dibuka
-dari kartu jadwal maupun tab **Dalil** yang dapat dicari. Tab Dalil juga memuat dalil **bacaan dalam
+dari kartu jadwal maupun tab **Dalil** yang dapat dicari (tersusun per shalat mengikuti perjalanan sehari). Tab Dalil juga memuat dalil **bacaan dalam
 shalat** — Al-Fatihah tiap rakaat, perintah membaca yang mudah dari Al-Qur'an, contoh bacaan Nabi ﷺ
 di tiap shalat (termasuk Jumat), serta atsar para shahabat — yang menunjukkan keragaman teladan,
 bukan satu surat yang dikunci untuk shalat tertentu.
@@ -158,6 +158,13 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.5** — susunan tab Dalil dirombak sesuai pilihan pengguna: kini **berkelompok per shalat
+  mengikuti perjalanan sehari** (Semua Shalat → Subuh → Dhuha → Dzuhur & Jumat → Ashar → Maghrib →
+  Isya → Malam → Saat Dibutuhkan) dengan kepala bab lengket (sticky) saat menggulir; filter
+  Semua/Wajib/Sunnah dan pencarian tetap bekerja di dalamnya; badge derajat berwarna
+  (Qur'an/Sahih/Hasan) dengan nomor hadits jelas; kartu tetap sedang (Arab, arti, sumber,
+  penjelasan). Atsar shahabat diperbanyak (Abu Bakar membaca Al-Baqarah di Subuh; Umar membaca
+  Yusuf di Isya) — total 36 dalil.
 - **v1.3.4** — kompas kiblat dirombak mengikuti praktik terbaik Android (riset sensor & UX):
   rotation-vector + fallback berfilter, heading aman 0°/360°, koreksi deklination ke utara sejati
   (model WMM bawaan `GeomagneticField`), dial berputar mulus (spring kritis), angka derajat & mata

@@ -1,5 +1,6 @@
 package id.attauhid.sholatku
 
+import id.attauhid.sholatku.data.DalilData
 import id.attauhid.sholatku.data.LocationDetails
 import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.XpRules
@@ -126,6 +127,20 @@ class FeatureRulesTest {
         assertTrue(mosques[0].distanceMeters < 200f)
         assertEquals("Masjid Jauh", mosques[1].name)
         assertTrue(mosques[1].distanceMeters > mosques[0].distanceMeters)
+    }
+
+    @Test
+    fun dalil_terkelompok_per_shalat_urut_harian() {
+        val grouped = DalilData.grouped()
+        // Urutan tampil mengikuti perjalanan sehari.
+        assertEquals(DalilData.groupsInDayOrder, grouped.map { it.first })
+        // Semua dalil terpetakan ke tepat satu kelompok, tanpa yang hilang.
+        assertEquals(DalilData.all.size, grouped.sumOf { it.second.size })
+        assertTrue(grouped.all { it.second.isNotEmpty() })
+        val byGroup = grouped.toMap()
+        assertTrue(byGroup.getValue("Subuh").any { it.title.contains("Al-Baqarah") })
+        assertTrue(byGroup.getValue("Isya").any { it.title.contains("Yusuf") })
+        assertTrue(byGroup.getValue("Dzuhur & Jumat").any { it.title.contains("Jumat") })
     }
 
     @Test
