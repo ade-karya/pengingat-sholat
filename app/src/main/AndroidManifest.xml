@@ -6,7 +6,9 @@
     <!-- Dipakai untuk memeriksa pembaruan GitHub dan, hanya bila deteksi masjid
          diaktifkan pengguna, mencari masjid terdekat dari OpenStreetMap. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Sengaja TIDAK ada REQUEST_INSTALL_PACKAGES: aplikasi tidak memasang APK
+         apa pun (apalagi dirinya sendiri) dari dalam aplikasi. Pembaruan dibuka
+         di browser ke halaman rilis resmi. -->
     <!-- API 31–32: izin exact-alarm diminta pengguna. API 33+: USE_EXACT_ALARM terpasang otomatis
          untuk aplikasi alarm (pengingat waktu shalat adalah fungsi alarm inti). -->
     <uses-permission
@@ -25,13 +27,6 @@
         android:name="android.hardware.location.gps"
         android:required="false" />
 
-    <!-- Memeriksa ketersediaan layar izin pasang APK untuk pembaruan dalam aplikasi. -->
-    <queries>
-        <intent>
-            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
-        </intent>
-    </queries>
-
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -40,16 +35,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PengingatSholat"
         tools:targetApi="35">
-
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
 
         <activity
             android:name=".MainActivity"

@@ -9,4 +9,8 @@ captures/
 .cxx/
 *.apk
 *.aab
+# Kunci rilis privat & kredensialnya tidak pernah masuk repo.
+keystore.properties
+*.keystore
+*.jks
 .DS_Store

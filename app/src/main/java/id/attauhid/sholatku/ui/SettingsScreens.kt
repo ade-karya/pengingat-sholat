@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -52,6 +51,7 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -62,7 +62,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -116,10 +115,7 @@ import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.update.AvailableUpdate
 import id.attauhid.sholatku.update.UpdateCheck
 import id.attauhid.sholatku.update.Updater
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
@@ -677,36 +673,18 @@ private fun UpdateSectionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableIntStateOf(0) }
     var available by remember { mutableStateOf<AvailableUpdate?>(null) }
-    var downloadedFile by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var upToDate by remember { mutableStateOf(false) }
-    var canInstall by remember { mutableStateOf(Updater.canRequestInstall(context)) }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                canInstall = Updater.canRequestInstall(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     fun check() {
-        if (checking || downloading) return
+        if (checking) return
         checking = true
         upToDate = false
         message = null
         scope.launch {
             when (val result = Updater.checkForUpdate()) {
-                is UpdateCheck.Available -> {
-                    available = result.update
-                    downloadedFile = null
-                }
+                is UpdateCheck.Available -> available = result.update
                 UpdateCheck.UpToDate -> upToDate = true
                 is UpdateCheck.Failed -> message = result.message
             }
@@ -714,33 +692,11 @@ private fun UpdateSectionCard() {
         }
     }
 
-    fun download() {
-        val update = available ?: return
-        if (downloading) return
-        downloading = true
-        progress = 0
-        message = null
-        scope.launch {
-            val fileResult = Updater.download(context, update) { p -> progress = p }
-            fileResult.onSuccess { file ->
-                val verified = withContext(Dispatchers.IO) { Updater.verify(context, file) }
-                verified.onSuccess {
-                    downloadedFile = file
-                    canInstall = Updater.canRequestInstall(context)
-                }.onFailure { error ->
-                    message = error.message ?: "APK tidak lolos pemeriksaan keamanan."
-                }
-            }.onFailure { error ->
-                message = error.message ?: "Unduhan gagal."
-            }
-            downloading = false
-        }
-    }
-
     SectionCard("Pembaruan aplikasi", icon = Icons.Filled.SystemUpdate) {
         Text(
             "Versi terpasang ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). " +
-                "Pemeriksaan hanya berjalan saat Anda menekan tombol — tidak ada unduhan diam-diam.",
+                "Pemeriksaan hanya berjalan saat Anda menekan tombol. Aplikasi tidak mengunduh atau memasang APK sendiri; " +
+                "bila ada versi baru, halaman rilis resmi dibuka di browser.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -810,35 +766,12 @@ private fun UpdateSectionCard() {
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "APK diperiksa: paket sama, versi lebih baru, dan tanda tangan sama dengan aplikasi terpasang.",
+                            "Unduh hanya dari halaman rilis resmi ini, lalu pasang lewat browser/pengelola berkas Anda.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-
-        AnimatedVisibility(
-            visible = downloading,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(120)),
-        ) {
-            Column {
-                LinearProgressIndicator(
-                    progress = { (progress.coerceIn(0, 100) / 100f) },
-                    modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(99.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "Mengunduh pembaruan… $progress%",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -850,53 +783,24 @@ private fun UpdateSectionCard() {
             }
         }
 
-        val file = downloadedFile
         when {
-            file != null && canInstall -> {
+            update != null -> {
                 ChunkyButton(
-                    text = "Pasang versi ${update?.versionName ?: ""}",
+                    text = "Buka halaman rilis & unduh",
                     onClick = {
-                        Updater.install(context, file).onFailure { error ->
-                            message = error.message ?: "Gagal membuka pemasang."
+                        Updater.openReleasePage(context, update).onFailure { error ->
+                            message = error.message ?: "Tidak dapat membuka browser."
                         }
                     },
-                    icon = Icons.Filled.Check,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Sistem akan meminta konfirmasi pemasangan. Aplikasi akan tertutup setelah pembaruan dipasang.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            file != null -> {
-                ChunkyButton(
-                    text = "Izinkan pemasangan APK",
-                    onClick = {
-                        val intent = Updater.installPermissionIntent(context)
-                        if (intent != null) {
-                            context.startActivity(intent)
-                        } else {
-                            message = "Layar izin pemasangan tidak tersedia di perangkat ini. Aktifkan “Instal aplikasi tidak dikenal” untuk Pengingat Sholat lewat Pengaturan Android."
-                        }
-                    },
-                    icon = Icons.Filled.SystemUpdate,
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                     containerColor = MaterialTheme.colorScheme.tertiary,
                     contentColor = MaterialTheme.colorScheme.onTertiary,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Android meminta izin sekali ini sebelum APK pembaruan dapat dipasang. Setelah diizinkan, kembali ke sini lalu tekan “Pasang”.",
+                    "Halaman rilis resmi di GitHub dibuka di browser Anda. Unduh APK di sana, lalu pasang lewat browser/pengelola berkas — aplikasi tidak memasang APK apa pun sendiri.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            update != null -> {
-                ChunkyButton(
-                    text = if (downloading) "Mengunduh…" else "Unduh pembaruan",
-                    onClick = { download() },
-                    icon = Icons.Filled.ArrowDownward,
-                    enabled = !downloading,
                 )
             }
             else -> {
@@ -904,7 +808,7 @@ private fun UpdateSectionCard() {
                     text = if (checking) "Memeriksa…" else "Periksa pembaruan",
                     onClick = { check() },
                     icon = Icons.Filled.Refresh,
-                    enabled = !checking && !downloading,
+                    enabled = !checking,
                 )
             }
         }

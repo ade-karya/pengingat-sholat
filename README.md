@@ -88,8 +88,9 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   di seluruh dunia; daftar manual berisi 46 kota Indonesia dan kota-kota besar dunia
 - Kompas kiblat (sensor magnetik, jarum dihaluskan) dengan sudut kiblat great-circle ke Ka'bah
 - Widget layar utama: shalat berikutnya + hitung mundur kasar
-- **Pembaruan dalam aplikasi**: tombol “Periksa pembaruan” di Pengaturan memeriksa GitHub Releases,
-  mengunduh APK, memverifikasi nama paket + versi + tanda tangan sebelum memasang
+- **Pemeriksaan pembaruan**: tombol “Periksa pembaruan” di Pengaturan memeriksa GitHub Releases lalu
+  membuka halaman rilis resmi di browser. Aplikasi **tidak** mengunduh/memasang APK sendiri dan tidak
+  meminta izin `REQUEST_INSTALL_PACKAGES` — pola pemasangan-sendiri itulah yang ditandai Play Protect
 - Tanpa akun, tanpa iklan, tanpa pelacak; data XP/jurnal hanya di perangkat
 
 ### Izin yang perlu diberikan
@@ -104,9 +105,13 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
    Matikan sakelar kapan pun untuk mencabutnya.
 5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
    OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
-6. **Instal aplikasi tidak dikenal** — hanya diminta Android saat memasang pembaruan dari dalam aplikasi.
-7. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
+6. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
    dan pastikan mode Jangan Ganggu tidak memblokirnya.
+
+> Aplikasi **tidak** meminta izin memasang paket (`REQUEST_INSTALL_PACKAGES`) dan tidak pernah
+> memasang APK dari dalam aplikasi. Membuka/memasang APK hasil unduhan browser tetap tunduk pada
+> pemindaian Play Protect di perangkat seperti APK sideload lain; rilis distribusi ditandatangani
+> keystore rilis privat (bukan sertifikat debug) agar tidak membawa sinyal sertifikat uji.
 
 ## Membangun dari kode sumber
 
@@ -117,7 +122,7 @@ Butuh JDK 17 dan Android SDK (platform 35).
 export ANDROID_HOME=$HOME/Android/Sdk
 ./gradlew testDebugUnitTest          # menjalankan unit test hisab
 ./gradlew assembleDebug              # APK debug: app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease            # APK release (ditandatangani kunci debug bawaan project ini)
+./gradlew assembleRelease            # APK release (memakai keystore.properties bila ada; tanpa itu kunci debug lokal)
 ```
 
 Di Android Studio: *Open* folder ini → *Run* pada perangkat/emulator.
@@ -150,6 +155,13 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.3** — perbaikan kepercayaan Play Protect: (1) pola *self-update* dicabut — izin
+  `REQUEST_INSTALL_PACKAGES`, FileProvider, dan pengunduh/pemasang APK di dalam aplikasi dihapus;
+  “Periksa pembaruan” kini hanya memeriksa GitHub lalu membuka halaman rilis resmi di browser;
+  (2) rilis kini ditandatangani **keystore rilis privat khusus** (bukan sertifikat debug `CN=Android
+  Debug`), disimpan di luar repo. **Catatan migrasi:** karena penandatangan berganti, Android tidak
+  dapat menimpa instalasi lama (≤v1.3.2) — pengguna lama perlu memasang v1.3.3 sebagai instalasi baru
+  (data lokal lama tidak ikut; v1.3.3 dan seterusnya saling menimpa normal dengan kunci yang sama).
 - **v1.3.2** — redaksi motivasi misi harian diperjelas berlandaskan dalil: kalimat “Tidak perlu sempurna”
   diganti “Mulai dari satu shalat. Yang kecil, dijaga terus-menerus, lebih dicintai Allah” (parafrase
   HR. Bukhari 6464; ditambahkan ke tab Dalil beserta catatan bahwa prinsip ini tidak menggugurkan
