@@ -44,7 +44,7 @@ class SettingsStore(context: Context) {
     /** Pengingat tambahan sebelum waktu wajib (menit). 0 = mati. */
     var preReminderMinutes by mutableIntStateOf(prefs.getInt("preReminder", 10))
         private set
-    var tahajjudTime by mutableStateOf(prefs.getString("tahajjudTime", "03:00") ?: "03:00")
+    var tahajjudOffsetMinutes by mutableIntStateOf(prefs.getInt("tahajjudOffset", 0))
         private set
     var soundEnabled by mutableStateOf(prefs.getBoolean("sound", true))
         private set
@@ -116,9 +116,9 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt("preReminder", minutes).apply()
     }
 
-    fun updateTahajjudTime(time: String) {
-        tahajjudTime = time
-        prefs.edit().putString("tahajjudTime", time).apply()
+    fun updateTahajjudOffset(minutes: Int) {
+        tahajjudOffsetMinutes = minutes
+        prefs.edit().putInt("tahajjudOffset", minutes).apply()
     }
 
     fun setSound(enabled: Boolean) {

@@ -7,7 +7,9 @@ import id.attauhid.sholatku.data.PrayerCalculator
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.QabliyahTiming
 import id.attauhid.sholatku.data.Qibla
+import id.attauhid.sholatku.data.TahajjudTiming
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.text.SimpleDateFormat
@@ -129,6 +131,27 @@ class PrayerCalculatorTest {
             assertTrue("Qabliyah ${kind.label} harus SETELAH masuk waktu", at > base)
             assertEquals(minutes * 60_000L, at - base)
         }
+    }
+
+    @Test
+    fun tahajjud_mengikuti_awal_sepertiga_malam_lokasi() {
+        // Pilihan pengingat adalah selisih dari awal sepertiga malam yang
+        // dihitung per malam — bukan jam dinding tetap seperti 03:00.
+        val lastThird = 1_700_000_000_000L
+        val fajr = lastThird + 3 * 60 * 60_000L
+        assertEquals(lastThird, TahajjudTiming.triggerMillis(lastThird, fajr, 0))
+        assertEquals(lastThird + 30 * 60_000L, TahajjudTiming.triggerMillis(lastThird, fajr, 30))
+        assertEquals(lastThird + 60 * 60_000L, TahajjudTiming.triggerMillis(lastThird, fajr, 60))
+        assertEquals(lastThird + 90 * 60_000L, TahajjudTiming.triggerMillis(lastThird, fajr, 90))
+    }
+
+    @Test
+    fun tahajjud_tidak_melewati_batas_subuh() {
+        val lastThird = 1_700_000_000_000L
+        // Jendela hanya 45 menit: pilihan +60 menit harus ditolak (guard 10 menit).
+        val fajr = lastThird + 45 * 60_000L
+        assertEquals(lastThird + 30 * 60_000L, TahajjudTiming.triggerMillis(lastThird, fajr, 30))
+        assertNull(TahajjudTiming.triggerMillis(lastThird, fajr, 60))
     }
 
     @Test

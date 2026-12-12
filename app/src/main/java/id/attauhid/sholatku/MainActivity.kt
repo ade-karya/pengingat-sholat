@@ -261,7 +261,7 @@ fun HomeScreen(store: SettingsStore, onOpenSettings: () -> Unit) {
     // Baca state agar UI ter-update saat pengaturan berubah
     val trigger = (listOf(
         store.cityName, store.method, store.madhab, store.ikhtiyatMinutes, store.preReminderMinutes,
-        store.latitude, store.longitude, store.tahajjudTime
+        store.latitude, store.longitude, store.tahajjudOffsetMinutes
     ) + PrayerKind.values().map { store.isWajibEnabled(it).toString() } +
         SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
     @Suppress("UNUSED_EXPRESSION") trigger

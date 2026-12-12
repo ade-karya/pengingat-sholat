@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,6 +83,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     store: SettingsStore,
@@ -150,7 +153,11 @@ fun SettingsScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SubLabel("Ikhtiyat (menit pengaman sebelum waktu wajib)")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     listOf(0, 1, 2).forEach { v ->
                         FilterChip(
                             selected = store.ikhtiyatMinutes == v,
@@ -164,7 +171,11 @@ fun SettingsScreen(
                         "karena ketinggian tempat & pembulatan — bila berbeda, dahulukan jadwal resmi setempat."
                 )
                 SubLabel("Pengingat awal sebelum waktu wajib")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     listOf(0, 5, 10, 15).forEach { v ->
                         FilterChip(
                             selected = store.preReminderMinutes == v,
@@ -246,7 +257,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                "Pengingat Sholat v1.1.0 • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
+                "Pengingat Sholat v1.2.0 • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
                     "Semoga bermanfaat — shalatlah tepat waktu berjamaah. 🤲",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,

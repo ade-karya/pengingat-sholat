@@ -232,7 +232,7 @@ object DalilData {
             "“Shalat yang paling utama setelah shalat fardhu adalah shalat malam (Tahajjud).”",
             "HR. Muslim no. 1163, dari Abu Hurairah radhiyallahu ‘anhu",
             "Sahih",
-            "Tahajjud dikerjakan setelah tidur pada malam hari, paling utama pada sepertiga malam terakhir. Aplikasi menampilkan awal sepertiga malam terakhir di kartu Tahajjud."
+            "Tahajjud dikerjakan setelah tidur pada malam hari, paling utama pada sepertiga malam terakhir. Aplikasi menghitung awal sepertiga malam dari Maghrib→Subuh lokasi dan menawarkan jam pengingat yang mengikuti perhitungan tersebut."
         ),
         Dalil(
             "Allah turun pada sepertiga malam terakhir",
@@ -242,6 +242,33 @@ object DalilData {
             "HR. Bukhari no. 1145 dan Muslim no. 758, dari Abu Hurairah radhiyallahu ‘anhu (Muttafaqun ‘alaih)",
             "Sahih",
             "Keyakinan tentang turunnya Allah ditetapkan sebagaimana datangnya hadits tanpa takyif. Waktu inilah yang paling utama untuk Tahajjud — aplikasi menghitung mulainya dari Maghrib→Subuh."
+        ),
+        Dalil(
+            "Witir Abu Bakar di awal malam, Umar di akhir malam",
+            "Sunnah",
+            "أَنَّ النَّبِيَّ ﷺ قَالَ لِأَبِي بَكْرٍ: مَتَى تُوتِرُ؟ قَالَ: أُوتِرُ مِنْ أَوَّلِ اللَّيْلِ. وَقَالَ لِعُمَرَ: مَتَى تُوتِرُ؟ قَالَ: آخِرَ اللَّيْلِ. فَقَالَ لِأَبِي بَكْرٍ: أَخَذَ هَذَا بِالْحَزْمِ، وَقَالَ لِعُمَرَ: أَخَذَ هَذَا بِالْقُوَّةِ",
+            "“Nabi ﷺ bertanya kepada Abu Bakar: ‘Kapan engkau berwitir?’ Ia menjawab: ‘Aku berwitir di awal malam.’ Lalu beliau bertanya kepada Umar: ‘Kapan engkau berwitir?’ Ia menjawab: ‘Di akhir malam.’ Maka beliau bersabda kepada Abu Bakar: ‘Orang ini mengambil jalan kehati-hatian,’ dan kepada Umar: ‘Orang ini mengambil jalan kekuatan.’”",
+            "HR. Abu Dawud no. 1434, dari Abu Qatadah; dinilai sahih oleh Al-Albani. Juga diriwayatkan Ibnu Majah no. 1202 dari Ibnu Umar",
+            "Sahih (Al-Albani)",
+            "Nabi ﷺ memuji kedua cara: Abu Bakar memilih witir di awal malam karena khawatir tidak terbangun, sedangkan Umar memilih akhir malam karena yakin bangun untuk tahajjud. Bagi yang sanggup, qiyamul lail di sepertiga malam terakhir lebih utama (HR. Muslim no. 755). Aplikasi memakai awal sepertiga malam lokasi sebagai acuan pilihan pengingat."
+        ),
+        Dalil(
+            "Umar membangunkan keluarganya di akhir malam",
+            "Sunnah",
+            "أَنَّ عُمَرَ بْنَ الْخَطَّابِ كَانَ يُصَلِّي مِنَ اللَّيْلِ مَا شَاءَ اللَّهُ، حَتَّى إِذَا كَانَ مِنْ آخِرِ اللَّيْلِ أَيْقَظَ أَهْلَهُ لِلصَّلَاةِ، يَقُولُ لَهُمُ: الصَّلَاةَ الصَّلَاةَ، ثُمَّ يَتْلُو هَذِهِ الْآيَةَ: ﴿وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا لَا نَسْأَلُكَ رِزْقًا نَحْنُ نَرْزُقُكَ وَالْعَاقِبَةُ لِلتَّقْوَى﴾",
+            "“Umar bin Khattab shalat malam sebanyak yang Allah kehendaki. Ketika malam tersisa sedikit, ia membangunkan keluarganya untuk shalat seraya berkata: ‘Shalat, shalat!’ Lalu ia membaca ayat: ‘Dan perintahkanlah keluargamu mendirikan shalat dan bersabarlah kamu dalam mengerjakannya. Kami tidak meminta rezeki kepadamu, Kamilah yang memberi rezeki kepadamu…’”",
+            "Muwatta Malik no. 259, dari Zaid bin Aslam dari ayahnya; dinilai sahih (mauquf) oleh Salim al-Hilali",
+            "Atsar sahih",
+            "Menunjukkan bahwa Umar menghidupkan malam dengan shalat dan membangunkan keluarganya pada akhir malam. Aplikasi menghitung akhir malam (Subuh) dan awal sepertiga malam dari posisi matahari di lokasi pengguna, bukan dari jam rata-rata."
+        ),
+        Dalil(
+            "Abdullah bin Umar menghidupkan malam",
+            "Sunnah",
+            "نِعْمَ الرَّجُلُ عَبْدُ اللَّهِ لَوْ كَانَ يُصَلِّي مِنَ اللَّيْلِ",
+            "“Sebaik-baik lelaki adalah Abdullah, seandainya ia shalat malam.”",
+            "HR. Bukhari no. 1121 & 3738 dan Muslim no. 2479a, dari Ibnu Umar radhiyallahu ‘anhuma (Muttafaqun ‘alaih)",
+            "Sahih",
+            "Setelah sabda Nabi ﷺ ini, Abdullah bin Umar tidak lagi tidur malam kecuali sedikit dan menghidupkan malam dengan shalat. Hadits ini memotivasi untuk menjaga qiyamul lail secara rutin sesuai kemampuan."
         ),
         Dalil(
             "Witir itu benar (wajib dijaga)",
@@ -350,9 +377,12 @@ object SunnahInfo {
         "2 rakaat Dhuha mencukupi sedekah seluruh persendian (HR. Muslim 720). Pada awal waktunya juga pahala haji-umrah sempurna bagi yang menunggu Syuruq dengan dzikir (HR. Tirmidzi 586).", "Dhuha: dua rakaat"
     )
     val tahajjud = Info(
-        "tahajjud", "Tahajjud (Qiyamul Lail)", "قِيَامُ اللَّيْلِ", "2 rakaat + salam, diulang sesuai kemampuan",
-        "Sunnah — paling utama pada sepertiga malam terakhir", "Setelah tidur, hingga sebelum Subuh",
-        "Shalat terbaik setelah fardhu (HR. Muslim 1163); waktu Allah turun ke langit dunia (HR. Bukhari 1145, Muslim 758).", "Qiyamul Lail"
+        "tahajjud", "Tahajjud (Qiyamul Lail)", "قِيَامُ اللَّيْلِ",
+        "2 rakaat + salam, diulang sesuai kemampuan; tutup dengan Witir",
+        "Sunnah — paling utama pada sepertiga malam terakhir",
+        "Setelah tidur, mulai awal sepertiga malam terakhir (Maghrib–Subuh lokasi) hingga sebelum Subuh. " +
+            "Yang khawatir tidak terbangun boleh witir sebelum tidur (HR. Muslim 755)",
+        "Shalat terbaik setelah fardhu (HR. Muslim 1163); Allah turun ke langit dunia pada sepertiga malam terakhir (HR. Bukhari 1145, Muslim 758). Abu Bakar berwitir di awal malam, Umar di akhir malam (HR. Abu Dawud 1434).", "Qiyamul Lail"
     )
     val witir = Info(
         "witir", "Shalat Witir", "الْوِتْرُ", "1, 3, atau 5 rakaat (ganjil) — salam di akhir",

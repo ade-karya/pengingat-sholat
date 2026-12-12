@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -45,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -57,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +91,73 @@ private fun findDalilFor(info: SunnahInfo.Info): Dalil? {
     return byId
 }
 
+/** Dalil praktik para sahabat yang ditampilkan khusus pada kartu Tahajjud. */
+private fun tahajjudCompanionDalil(): List<Dalil> = listOf(
+    "Witir Abu Bakar di awal malam, Umar di akhir malam",
+    "Umar membangunkan keluarganya di akhir malam",
+    "Abdullah bin Umar menghidupkan malam",
+).mapNotNull { title -> DalilData.all.firstOrNull { it.title == title } }
+
+private fun tahajjudOffsetLabel(offset: Int): String = when (offset) {
+    0 -> "Awal sepertiga malam"
+    30 -> "30 menit sesudahnya"
+    60 -> "1 jam sesudahnya"
+    90 -> "1 jam 30 menit sesudahnya"
+    else -> "$offset menit sesudahnya"
+}
+
+@Composable
+private fun TahajjudOptionRow(
+    label: String,
+    time: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton),
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = if (selected) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    time,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
 private fun sunnahIcon(info: SunnahInfo.Info): ImageVector = when (info.id) {
     "qabliyah_subuh" -> Icons.Filled.WbTwilight
     "qabliyah_dhuhr", "badiyah_dhuhr", "dhuha" -> Icons.Filled.WbSunny
@@ -104,7 +176,7 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     val dayStart = ScheduleBuilder.dayStartMillis(now, store)
     val trigger = (listOf(
         store.cityName, store.method, store.madhab, store.ikhtiyatMinutes,
-        store.tahajjudTime, store.latitude, store.longitude
+        store.tahajjudOffsetMinutes, store.latitude, store.longitude
     ) + SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
     @Suppress("UNUSED_EXPRESSION") trigger
 
@@ -129,9 +201,22 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         return same?.let { Formatters.time(it.triggerMillis, store.timeZone) }
     }
 
-    val lastThirdStart = ScheduleBuilder.lastThirdStartFor(store, dayStart + 86400000L)
+    val referenceNightDay = if (now < times.fajr) dayStart else dayStart + 86400000L
+    val lastThirdStart = ScheduleBuilder.lastThirdStartFor(store, referenceNightDay)
+    val nightFajr = remember(trigger, referenceNightDay, times.fajr) {
+        if (referenceNightDay == dayStart) times.fajr
+        else store.prayerTimesFor(referenceNightDay).fajr
+    }
+    val nightMaghrib = remember(trigger, referenceNightDay, times.maghrib) {
+        if (referenceNightDay == dayStart) store.prayerTimesFor(dayStart - 86400000L).maghrib
+        else times.maghrib
+    }
+    val tahajjudOptions = remember(lastThirdStart, nightFajr) {
+        TahajjudTiming.offsetOptionsMinutes.mapNotNull { offset ->
+            TahajjudTiming.triggerMillis(lastThirdStart, nightFajr, offset)?.let { offset to it }
+        }
+    }
     val hijriToday = IslamicCalendar.fromGregorian(dayStart, store.timeZone)
-
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
@@ -297,9 +382,15 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                             }
                             if (info.id == "tahajjud") {
                                 Text(
-                                    "Sepertiga malam terakhir (menuju Subuh besok) mulai sekitar " +
-                                        "${Formatters.time(lastThirdStart, store.timeZone)}. " +
-                                        "Pengingat mengikuti jam pilihan di bawah — pastikan jam itu berada dalam jendela tersebut.",
+                                    "Malam ini: Maghrib ${Formatters.time(nightMaghrib, store.timeZone)} → " +
+                                        "Subuh ${Formatters.time(nightFajr, store.timeZone)}. " +
+                                        "Awal sepertiga malam terakhir sekitar ${Formatters.time(lastThirdStart, store.timeZone)}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "Pilihan waktu di bawah dihitung dari awal sepertiga malam tersebut — " +
+                                        "bukan jam tetap — sehingga ikut menyesuaikan lokasi dan panjang malam.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -308,19 +399,36 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
-                                val options = listOf("01:30", "02:00", "02:30", "03:00", "03:30", "04:00")
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    options.chunked(3).forEach { row ->
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            row.forEach { opt ->
-                                                FilterChip(
-                                                    selected = store.tahajjudTime == opt,
-                                                    onClick = { store.updateTahajjudTime(opt); onChanged() },
-                                                    label = { Text(opt) }
-                                                )
-                                            }
-                                        }
+                                Column(
+                                    modifier = Modifier.selectableGroup(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    tahajjudOptions.forEach { (offset, at) ->
+                                        TahajjudOptionRow(
+                                            label = tahajjudOffsetLabel(offset),
+                                            time = Formatters.time(at, store.timeZone),
+                                            selected = store.tahajjudOffsetMinutes == offset,
+                                            onClick = {
+                                                store.updateTahajjudOffset(offset)
+                                                onChanged()
+                                            },
+                                        )
                                     }
+                                }
+                                if (tahajjudOptions.isEmpty()) {
+                                    Text(
+                                        "Malam ini jendela sepertiga malam terlalu pendek untuk pengingat. " +
+                                            "Pengingat Tahajjud dilewati sampai malam berikutnya.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                } else if (tahajjudOptions.none { it.first == store.tahajjudOffsetMinutes }) {
+                                    Text(
+                                        "Pilihan tersimpan (+${store.tahajjudOffsetMinutes} menit) melewati batas Subuh " +
+                                            "malam ini. Pilih salah satu waktu di atas agar pengingat tetap terjadwal.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
                                 }
                             }
                             if (info.id == "tarawih") {
@@ -335,8 +443,19 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                                 )
                             }
                             QuoteBlock("Keutamaan: ${info.virtue}")
-                            findDalilFor(info)?.let { d ->
-                                DalilBlock(d, showTitle = true)
+                            if (info.id == "tahajjud") {
+                                Text(
+                                    "Praktik para sahabat",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                tahajjudCompanionDalil().forEach { d ->
+                                    DalilBlock(d, showTitle = true)
+                                }
+                            } else {
+                                findDalilFor(info)?.let { d ->
+                                    DalilBlock(d, showTitle = true)
+                                }
                             }
                         }
                     }

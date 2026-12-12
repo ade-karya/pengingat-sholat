@@ -12,7 +12,10 @@ Aplikasi Android **offline** (Kotlin + Jetpack Compose) yang mengingatkan:
   waktu shalat wajib tiba dan sebelum shalat fardhu
 - **Ba'diyah Jumat 4 rakaat** khusus hari Jumat (HR. Muslim 881) — label Dzuhur otomatis menjadi Jumat
 - **Dhuha** (mulai Syuruq + 20 menit, HR. Tirmidzi 586 untuk fadilah Isyraq; HR. Muslim 720)
-- **Tahajjud** — dengan tampilan awal *sepertiga malam terakhir* (HR. Bukhari 1145, Muslim 758)
+- **Tahajjud** — pengingat mengikuti **awal sepertiga malam terakhir** yang dihitung dari
+  Maghrib→Subuh lokasi; pilihan waktu (awal, +30, +60, +90 menit) menampilkan jam aktual dan
+  ikut bergeser mengikuti panjang malam (HR. Bukhari 1145, Muslim 758). Dilengkapi dalil praktik
+  Abu Bakar (witir awal malam), Umar (witir akhir malam & membangunkan keluarga), dan Abdullah bin Umar
 - **Witir** setelah Isya (HR. Bukhari 998, Muslim 751)
 - **Tarawih** — hanya pada bulan Ramadhan (HR. Bukhari 2008, Muslim 759)
 - Edukasi tanpa alarm: **Tahiyatul Masjid** (HR. Muslim 714), **Istikharah** lengkap Arab–latin–arti
@@ -52,6 +55,8 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 - Hitung mundur shalat wajib berikutnya + daftar jadwal & sunnah hari ini (ketuk untuk dalil)
 - Tampilan Material 3 bernuansa zamrud–emas: tipografi serif untuk judul, kartu jadwal yang lebih
   mudah dipindai, indikator perjalanan menuju shalat berikutnya, dan kompas kiblat yang lebih jelas
+- Pilihan jam Tahajjud dihitung dari awal sepertiga malam terakhir lokasi (jam aktual, bukan jam tetap)
+- Chip pengaturan responsif — label seperti “15 menit” tidak terpotong pada layar sempit
 - Alarm tepat waktu 7 hari ke depan (`AlarmManager`), pengingat awal opsional (0/5/10/15 mnt sebelum)
 - Jadwal ulang otomatis setelah reboot & setiap notifikasi berbunyi
 - 46 kota Indonesia (WIB/WITA/WIT) atau GPS (izin lokasi, koordinat hanya tersimpan di perangkat)
@@ -106,6 +111,10 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.2.0** — pilihan jam pengingat Tahajjud kini mengikuti **awal sepertiga malam terakhir**
+  di lokasi (dihitung ulang tiap malam dari Maghrib→Subuh), dalil praktik Abu Bakar, Umar, dan
+  Abdullah bin Umar ditambahkan ke kartu Tahajjud, serta chip “15 menit” pada pengaturan pengingat
+  awal tidak lagi terpotong di layar sempit.
 - **v1.1.0** — penyempurnaan tampilan (Material 3 zamrud–emas, tipografi serif, kartu & kompas
   yang lebih terbaca, widget diperbarui) dan pengingat qabliyah dipindah ke **setelah masuk waktu**
   shalat wajib. APK rilis ditandatangani dengan kunci debug project (untuk sideload).

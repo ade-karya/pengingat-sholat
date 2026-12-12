@@ -23,6 +23,27 @@ object QabliyahTiming {
     }
 }
 
+/**
+ * Waktu pengingat Tahajjud.
+ *
+ * Pilihan pengguna disimpan sebagai selisih menit dari **awal sepertiga malam
+ * terakhir** yang dihitung ulang setiap malam dari Maghrib→Subuh lokasi.
+ * Dengan begitu pilihan ikut bergeser ketika panjang malam berubah, bukan
+ * terpaku pada jam dinding yang sama sepanjang tahun.
+ */
+object TahajjudTiming {
+    /** Pilihan yang ditampilkan di UI: awal sepertiga, lalu tiap 30 menit. */
+    val offsetOptionsMinutes = listOf(0, 30, 60, 90)
+
+    /** Jangan sampai alarm menabrak waktu Subuh; sisakan jeda 10 menit. */
+    const val BEFORE_FAJR_GUARD_MINUTES = 10
+
+    fun triggerMillis(lastThirdStart: Long, fajr: Long, offsetMinutes: Int): Long? {
+        val at = lastThirdStart + offsetMinutes.coerceAtLeast(0) * 60_000L
+        return if (at <= fajr - BEFORE_FAJR_GUARD_MINUTES * 60_000L) at else null
+    }
+}
+
 data class Reminder(
     val id: String,
     val title: String,
@@ -166,22 +187,15 @@ object ScheduleBuilder {
             sunnah(SunnahInfo.tarawih, times.isha + 15 * 60000L)
         }
 
-        // ---------- Tahajjud (jam tetap pilihan pengguna pada dini hari ini) ----------
+        // ---------- Tahajjud (mengikuti awal sepertiga malam terakhir lokasi) ----------
         if (sunnahEnabled("tahajjud")) {
-            val parts = store.tahajjudTime.split(":")
-            val h = parts.getOrNull(0)?.toIntOrNull() ?: 3
-            val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            val c = Calendar.getInstance(tz).apply {
-                timeInMillis = start
-                set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m)
-                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }
-            val at = c.timeInMillis
-            // Hanya bila masih masuk jendela malam: sesudah Maghrib kemarin & sebelum Subuh hari ini.
-            val yesterdayTimes = store.prayerTimesFor(start - 86400000L)
-            if (at > yesterdayTimes.maghrib + 3600000L && at < times.fajr - 5 * 60000L) {
-                sunnah(SunnahInfo.tahajjud, at)
-            }
+            val lastThirdStart = lastThirdStartFor(store, start)
+            val at = TahajjudTiming.triggerMillis(
+                lastThirdStart = lastThirdStart,
+                fajr = times.fajr,
+                offsetMinutes = store.tahajjudOffsetMinutes,
+            )
+            if (at != null) sunnah(SunnahInfo.tahajjud, at)
         }
 
         return out.sortedBy { it.triggerMillis }
