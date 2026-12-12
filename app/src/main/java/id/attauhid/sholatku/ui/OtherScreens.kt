@@ -818,7 +818,7 @@ fun DalilScreen() {
             ScreenHeader(
                 eyebrow = "Al-Qur'an & Hadits",
                 title = "Dalil & Sumber",
-                subtitle = "Dasar waktu shalat wajib dan anjuran shalat sunnah yang dipakai aplikasi. " +
+                subtitle = "Dasar waktu shalat wajib, bacaan dalam shalat, dan anjuran shalat sunnah yang dipakai aplikasi. " +
                     "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
                     "Syarh Muslim untuk Muslim).",
             )

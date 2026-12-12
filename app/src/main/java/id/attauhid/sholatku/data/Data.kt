@@ -169,6 +169,92 @@ object DalilData {
             "Sahih",
             "Lima shalat wajib: Subuh, Dzuhur, Ashar, Maghrib, Isya. Pada hari Jumat, Dzuhur diganti shalat Jumat 2 rakaat (lihat kartu Sunnah). "
         ),
+        Dalil(
+            "Amal yang paling dicintai: yang terus-menerus walau sedikit",
+            "Sunnah",
+            "أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ",
+            "“Amalan yang paling dicintai Allah adalah yang paling terus-menerus dilakukan, meskipun sedikit.”",
+            "HR. Bukhari no. 6464, dari ‘Aisyah radhiyallahu ‘anha",
+            "Sahih",
+            "Dipakai aplikasi sebagai motivasi memulai dari satu shalat dan menjaganya bertahap sesuai kemampuan " +
+                "(bandingkan HR. Bukhari no. 6465: jangan membebankan diri kecuali amal yang mampu dikerjakan; " +
+                "QS. Al-Baqarah [2]: 286). Prinsip “sedikit tapi terus” ini menyemangati langkah pertama dan " +
+                "kesempurnaan sunnah — ia tidak menggugurkan kewajiban menjaga kelima shalat wajib pada waktunya " +
+                "(QS. Al-Baqarah [2]: 238; QS. An-Nisa' [4]: 103)."
+        ),
+        // ---------- BACAAN DALAM SHALAT ----------
+        Dalil(
+            "Al-Fatihah dibaca pada tiap rakaat",
+            "Wajib",
+            "لَا صَلَاةَ لِمَنْ لَمْ يَقْرَأْ بِفَاتِحَةِ الْكِتَابِ",
+            "“Tidak ada shalat bagi orang yang tidak membaca Fatihat al-Kitab (Al-Fatihah).”",
+            "HR. Bukhari no. 756 & Muslim no. 394, dari Ubadah bin Ash-Shamit radhiyallahu ‘anhu",
+            "Sahih",
+            "Menurut jumhur ulama Al-Fatihah dibaca pada tiap rakaat. Adapun surat/ayat sesudahnya tidak ditetapkan satu surat tertentu untuk shalat tertentu: Nabi ﷺ memerintahkan membaca apa yang mudah dari Al-Qur'an (HR. Bukhari no. 757), dan Abu Hurairah menjelaskan Al-Fatihah saja telah mencukupi sedangkan menambah bacaan lain lebih utama (HR. Muslim no. 396). Rincian kedudukan makmum di belakang imam mengikuti mazhab masing-masing."
+        ),
+        Dalil(
+            "Sesudah takbir: bacalah yang mudah dari Al-Qur'an",
+            "Wajib",
+            "إِذَا قُمْتَ إِلَى الصَّلاَةِ فَكَبِّرْ، ثُمَّ اقْرَأْ مَا تَيَسَّرَ مَعَكَ مِنَ الْقُرْآنِ",
+            "“Apabila engkau berdiri untuk shalat, bertakbirlah, kemudian bacalah apa yang mudah bagimu dari Al-Qur'an.”",
+            "HR. Bukhari no. 757 (pengajaran Nabi ﷺ kepada orang yang shalatnya belum baik); QS. Al-Muzzammil [73]: 20",
+            "Sahih",
+            "Ayat Al-Muzzammil turun dalam konteks keringanan qiyamul lail, sedangkan hadits ini menunjukkan prinsip umum bacaan dalam shalat: membaca Al-Fatihah lalu apa yang mudah/dihafal dari Al-Qur'an, tanpa mengunci satu surat untuk satu shalat tertentu. Yang dituntut adalah bacaan yang benar dan thuma'ninah, bukan panjang tertentu."
+        ),
+        Dalil(
+            "Dzuhur, Ashar, dan Subuh: rakaat pertama lebih panjang",
+            "Wajib",
+            "كَانَ يُطَوِّلُ الرَّكْعَةَ الأُولَى مِنَ الظُّهْرِ وَيُقَصِّرُ الثَّانِيَةَ وَكَذَلِكَ فِي الصُّبْحِ",
+            "“Beliau memanjangkan rakaat pertama Dzuhur dan memendekkan yang kedua, dan demikian juga dalam (shalat) Subuh.”",
+            "HR. Muslim no. 451a; juga HR. Bukhari no. 759, dari Abu Qatadah radhiyallahu ‘anhu",
+            "Sahih",
+            "Abu Qatadah melaporkan Nabi ﷺ membaca Al-Fatihah dan surat lain pada dua rakaat pertama Dzuhur dan Ashar, kadang memperdengarkan ayat, memanjangkan rakaat pertama dan memendekkan rakaat kedua; pola serupa dalam Subuh. Ini menunjukkan panjang bacaan disesuaikan situasi dan keadaan jamaah — bukan satu surat wajib untuk tiap shalat."
+        ),
+        Dalil(
+            "Contoh bacaan Nabi ﷺ: Al-Lail di Dzuhur–Ashar, lebih panjang di Subuh",
+            "Wajib",
+            "كَانَ النَّبِيُّ صلى الله عليه وسلم يَقْرَأُ فِي الظُّهْرِ بِـ {اللَّيْلِ إِذَا يَغْشَى} وَفِي الْعَصْرِ نَحْوَ ذَلِكَ وَفِي الصُّبْحِ أَطْوَلَ مِنْ ذَلِكَ",
+            "“Nabi ﷺ membaca Al-Lail idza yaghsya (QS. 92) di Dzuhur, di Ashar seperti itu, dan di Subuh lebih panjang dari itu.”",
+            "HR. Muslim no. 459, dari Jabir bin Samurah radhiyallahu ‘anhu; lihat juga Muslim no. 458 (Qaf di Subuh) dan Abu Dawud no. 805 / Tirmidzi no. 307 (Al-Buruj & Ath-Thariq di Dzuhur–Ashar)",
+            "Sahih",
+            "Satu shalat dicontohkan beberapa bacaan dalam riwayat yang sahih (Dzuhur misalnya Al-Lail maupun Al-Buruj/Ath-Thariq dan yang sepadan), dan Subuh lazim lebih panjang. Contoh-contoh ini teladan, bukan daftar wajib per shalat: tidak ada satu surat yang dikunci untuk Dzuhur, Ashar, atau Subuh."
+        ),
+        Dalil(
+            "Di Maghrib pernah dibaca Ath-Thur dan Al-Mursalat",
+            "Wajib",
+            "سَمِعْتُ رَسُولَ اللَّهِ صلى الله عليه وسلم قَرَأَ فِي الْمَغْرِبِ بِالطُّورِ",
+            "“Aku mendengar Rasulullah ﷺ membaca Ath-Thur (QS. 52) dalam (shalat) Maghrib.”",
+            "HR. Bukhari no. 765, dari Jubair bin Muth'im radhiyallahu ‘anhu; Al-Mursalat diriwayatkan dalam Bukhari no. 766",
+            "Sahih",
+            "Dua surat yang berbeda pernah dicontohkan untuk Maghrib, sehingga tidak ada satu surat yang ditetapkan untuk setiap Maghrib. Pilihan bacaan mengikuti hafalan, situasi, dan keadaan jamaah."
+        ),
+        Dalil(
+            "Di Isya pernah dibaca At-Tin",
+            "Wajib",
+            "سَمِعْتُ النَّبِيَّ صلى الله عليه وسلم يَقْرَأُ {وَالْتِينِ وَالزَّيْتُونِ} فِي الْعِشَاءِ",
+            "“Aku mendengar Nabi ﷺ membaca At-Tin waz-Zaitun (QS. 95) dalam (shalat) Isya.”",
+            "HR. Bukhari no. 769 & Muslim no. 464, dari Al-Bara' bin ‘Azib radhiyallahu ‘anhu",
+            "Sahih",
+            "Riwayat ini menunjukkan contoh bacaan Isya — termasuk dalam perjalanan pada riwayat Bukhari no. 767 — bukan kewajiban membaca At-Tin setiap Isya. Panjang bacaan mengikuti kemampuan dan keadaan jamaah."
+        ),
+        Dalil(
+            "Atsar: Abu Bakar, Umar, dan Utsman membaca surat panjang di Subuh",
+            "Sunnah",
+            "مَا أَخَذْتُ سُورَةَ يُوسُفَ إِلَّا مِنْ قِرَاءَةِ عُثْمَانَ بْنِ عَفَّانَ إِيَّاهَا فِي الصُّبْحِ مِنْ كَثْرَةِ مَا كَانَ يُرَدِّدُهَا لَنَا",
+            "“Aku tidaklah menghafalkan Surah Yusuf kecuali dari bacaan Utsman bin ‘Affan padanya dalam (shalat) Subuh, karena banyaknya ia mengulang-ulangnya untuk kami.” (Al-Furafishah bin Umair)",
+            "Atsar dalam Muwatta Malik, bab bacaan dalam shalat Subuh; lihat Mishkat al-Mashabih no. 864–865",
+            "Sahih (menurut penilaian al-Albani pada Mishkat no. 864–865)",
+            "Para shahabat berbeda-beda dalam Subuh: Abu Bakar membaca Al-Baqarah, Umar membaca Yusuf dan Al-Hajj dengan perlahan, Utsman kerap membaca Yusuf, dan Ibnu Umar membaca sepuluh surat awal al-mufasshal satu surat tiap rakaat dalam perjalanan. Keragaman atsar ini menegaskan adanya pilihan teladan — bukan satu surat wajib untuk shalat Subuh."
+        ),
+        Dalil(
+            "Contoh bacaan Jumat dari Nabi ﷺ dan para shahabat",
+            "Wajib",
+            "إِنِّي سَمِعْتُ رَسُولَ اللَّهِ صلى الله عليه وسلم يَقْرَأُ بِهِمَا يَوْمَ الْجُمُعَةِ",
+            "“Sungguh aku mendengar Rasulullah ﷺ membaca keduanya (Al-Jumu'ah dan Al-Munafiqun) pada hari Jumat.” (Abu Hurairah radhiyallahu ‘anhu)",
+            "HR. Muslim no. 877 (juga praktik Ali bin Abi Thalib di Kufah dalam hadits yang sama); Muslim no. 878 (Al-A'la & Al-Ghasyiyah); Muslim no. 879 (Subuh Jumat: As-Sajdah & Al-Insan)",
+            "Sahih",
+            "Ada beberapa pasangan yang diriwayatkan dengan sahih untuk Jumat — termasuk Al-Jumu'ah lalu Al-Ghasyiyah dalam riwayat An-Nu'man bin Basyir — sehingga para ulama memandangnya sebagai sunnah/teladan Jumat. Shalat tetap sah dengan bacaan Al-Qur'an lain yang benar; tidak ada satu pasangan surat yang dikunci untuk semua Jumat."
+        ),
         // ---------- RAWATIB ----------
         Dalil(
             "12 rakaat rawatib: rumah di surga",

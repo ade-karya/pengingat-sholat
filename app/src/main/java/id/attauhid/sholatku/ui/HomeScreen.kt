@@ -903,7 +903,7 @@ private fun DailyMissionCard(
         completedCount >= 5 -> "Masya Allah, lengkap! Semoga istiqamah."
         completedCount >= 3 -> "Sudah lebih dari separuh. Sedikit lagi!"
         completedCount > 0 -> "Satu langkah sudah berarti. Lanjutkan pelan-pelan."
-        else -> "Mulai dari satu shalat. Tidak perlu sempurna."
+        else -> "Mulai dari satu shalat. Yang kecil, dijaga terus-menerus, lebih dicintai Allah."
     }
     ChunkyCard(contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

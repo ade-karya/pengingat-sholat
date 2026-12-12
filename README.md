@@ -25,7 +25,10 @@ aplikasi di Pengaturan (hanya saat tombol ditekan) — yang mengingatkan:
   (HR. Bukhari 6382), **Shalat Gerhana** (HR. Bukhari 1040, Muslim 901)
 
 Setiap shalat dilengkapi dalil Al-Qur'an/hadits (Arab, terjemahan, sumber, derajat) yang dapat dibuka
-dari kartu jadwal maupun tab **Dalil** yang dapat dicari.
+dari kartu jadwal maupun tab **Dalil** yang dapat dicari. Tab Dalil juga memuat dalil **bacaan dalam
+shalat** — Al-Fatihah tiap rakaat, perintah membaca yang mudah dari Al-Qur'an, contoh bacaan Nabi ﷺ
+di tiap shalat (termasuk Jumat), serta atsar para shahabat — yang menunjukkan keragaman teladan,
+bukan satu surat yang dikunci untuk shalat tertentu.
 
 ## Perhitungan waktu
 
@@ -147,6 +150,13 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.2** — redaksi motivasi misi harian diperjelas berlandaskan dalil: kalimat “Tidak perlu sempurna”
+  diganti “Mulai dari satu shalat. Yang kecil, dijaga terus-menerus, lebih dicintai Allah” (parafrase
+  HR. Bukhari 6464; ditambahkan ke tab Dalil beserta catatan bahwa prinsip ini tidak menggugurkan
+  kewajiban lima shalat wajib). Ditambah bagian **bacaan dalam shalat** di tab Dalil: Al-Fatihah tiap
+  rakaat, “bacalah yang mudah dari Al-Qur'an”, contoh bacaan Nabi ﷺ per shalat (Subuh–Isya & Jumat),
+  dan atsar Abu Bakar–Umar–Utsman–Ibnu Umar — semuanya sebagai teladan bervariasi, tanpa mengunci
+  satu surat tertentu untuk shalat tertentu.
 - **v1.3.1** — perbaikan batas kalender: tanggal Hijriah kini berganti saat **Maghrib** (bukan tengah
   malam seperti Masehi), dan penanda malam Ramadhan untuk Tarawih serta interval Isya Ummul Qura
   memakai tanggal Islam malam itu — malam pertama Ramadhan kini benar terdeteksi sejak Isya.
