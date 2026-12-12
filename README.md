@@ -1,6 +1,9 @@
 # Pengingat Sholat — Wajib & Sunnah
 
-Aplikasi Android **offline** (Kotlin + Jetpack Compose) yang mengingatkan:
+Aplikasi Android (Kotlin + Jetpack Compose) yang mengingatkan — bekerja **offline untuk hisab
+dan pengingat**; internet hanya dipakai untuk membaca nama wilayah dari GPS, mencari masjid
+terdekat (OpenStreetMap, hanya bila deteksi masjid diaktifkan/ditekan), dan memeriksa pembaruan
+aplikasi di Pengaturan (hanya saat tombol ditekan) — yang mengingatkan:
 
 - **Shalat wajib 5 waktu** — Subuh, Dzuhur/Jumat, Ashar, Maghrib, Isya
 - **Shalat sunnah rawatib mu'akkad** (12 rakaat, HR. Muslim 728): qabliyah Subuh 2, qabliyah Dzuhur 4,
@@ -53,24 +56,50 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 ## Fitur
 
 - Hitung mundur shalat wajib berikutnya + daftar jadwal & sunnah hari ini (ketuk untuk dalil)
-- Tampilan Material 3 bernuansa zamrud–emas: tipografi serif untuk judul, kartu jadwal yang lebih
-  mudah dipindai, indikator perjalanan menuju shalat berikutnya, dan kompas kiblat yang lebih jelas
+- **Tampilan baru ala Duolingo yang sopan**: kartu membulat tebal dengan bayangan padat, aksen
+  hijau zamrud–mangga–biru langit, font Nunito, animasi halus (transisi tab, progresion ring/bar,
+  check-in memantul, confetti kecil saat misi 5/5 selesai), umpan balik instan, target sentuh besar
+- **Misi harian & nilai (XP)**: catat 5 shalat fardhu (tombol hanya aktif setelah masuk waktu),
+  ring progres, strip 7 hari, *streak* (hari dengan ≥1 shalat tercatat), level 1–7. Nilai: cek manual
+  **+10 XP**, terdeteksi di masjid **+25 XP**, melengkapi 5/5 bonus **+20 XP**. Tanpa leaderboard/akun
+- **Deteksi masjid saat jam shalat (opt-in)**: bila sakelar di Pengaturan diaktifkan dan izin lokasi
+  “selalu” diberikan, lokasi dibaca satu kali per pemeriksaan pada rentang **adzan → Ba'diyah selesai**
+  (Subuh ±20 mnt, Dzuhur ±35 mnt, Jumat ±30 mnt, Ashar ±25 mnt, Maghrib ±20 mnt, Isya ±30 mnt;
+  pemeriksaan saat adzan, +10 menit, dan 3 menit sebelum rentang berakhir). Berada dalam ±250 m dari
+  masjid (data OpenStreetMap) mencatatkan nama masjidnya pada baris shalat itu. Tombol
+  “Saya di masjid sekarang” di Beranda memakai izin “saat aplikasi dibuka” dan memeriksa shalat
+  terakhir yang waktunya sudah masuk
+- **Layar Sunnah per kategori**: Rawatib harian, Shalat malam, Dhuha & pagi, Saat dibutuhkan —
+  tiap kategori dilengkapi “Praktik para sahabat” bersumber, lalu detail pengingat & dalilnya
 - Pilihan jam Tahajjud dihitung dari awal sepertiga malam terakhir lokasi (jam aktual, bukan jam tetap)
 - Chip pengaturan responsif — label seperti “15 menit” tidak terpotong pada layar sempit
 - Alarm tepat waktu 7 hari ke depan (`AlarmManager`), pengingat awal opsional (0/5/10/15 mnt sebelum)
 - Jadwal ulang otomatis setelah reboot & setiap notifikasi berbunyi
-- 46 kota Indonesia (WIB/WITA/WIT) atau GPS (izin lokasi, koordinat hanya tersimpan di perangkat)
-- Kompas kiblat (sensor magnetik) dengan sudut kiblat great-circle ke Ka'bah
+- **Lokasi otomatis tiap aplikasi dibuka, hemat baterai**: last-known < 10 menit dipakai tanpa GPS;
+  fix baru paling cepat sekali per 3 menit dan berhenti setelah 6 detik; jadwal disusun ulang hanya
+  bila berpindah > 1 km atau zona waktu berubah. Hasilnya menampilkan **bendera + kode negara,
+  provinsi, dan kota/kabupaten** (reverse-geocode, di-cache 30 hari) — berlaku di Indonesia maupun
+  di seluruh dunia; daftar manual berisi 46 kota Indonesia dan kota-kota besar dunia
+- Kompas kiblat (sensor magnetik, jarum dihaluskan) dengan sudut kiblat great-circle ke Ka'bah
 - Widget layar utama: shalat berikutnya + hitung mundur kasar
-- Sepenuhnya offline, tanpa akun, tanpa iklan, tanpa pelacak
+- **Pembaruan dalam aplikasi**: tombol “Periksa pembaruan” di Pengaturan memeriksa GitHub Releases,
+  mengunduh APK, memverifikasi nama paket + versi + tanda tangan sebelum memasang
+- Tanpa akun, tanpa iklan, tanpa pelacak; data XP/jurnal hanya di perangkat
 
 ### Izin yang perlu diberikan
 
 1. **Notifikasi** — agar pengingat tampil.
 2. **Alarm & pengingat (exact alarm)** — banner muncul di Beranda bila belum aktif;
    tanpa izin ini Android dapat menunda alarm.
-3. **Lokasi** — hanya bila memakai tombol GPS (opsional; pilih kota manual pun bisa).
-4. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
+3. **Lokasi (saat aplikasi dibuka)** — untuk lokasi otomatis & tombol GPS/masjid (opsional;
+   pilih kota manual pun bisa). Berlaku di mana pun di dunia.
+4. **Lokasi selalu / latar belakang** — **hanya bila Anda mengaktifkan sakelar “Deteksi masjid
+   pada jam shalat”** di Pengaturan; dipakai satu kali per pemeriksaan pada rentang adzan→Ba'diyah.
+   Matikan sakelar kapan pun untuk mencabutnya.
+5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
+   OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
+6. **Instal aplikasi tidak dikenal** — hanya diminta Android saat memasang pembaruan dari dalam aplikasi.
+7. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
    dan pastikan mode Jangan Ganggu tidak memblokirnya.
 
 ## Membangun dari kode sumber
@@ -91,16 +120,20 @@ Di Android Studio: *Open* folder ini → *Run* pada perangkat/emulator.
 
 ```
 app/src/main/java/id/attauhid/sholatku/
-├── MainActivity.kt          # navigasi tab + layar Beranda (hitung mundur & jadwal)
+├── MainActivity.kt          # navigasi tab, izin, penyegaran lokasi saat dibuka
 ├── data/
 │   ├── PrayerCalculator.kt  # hisab Meeus + metode sudut + ikhtiyat
 │   ├── IslamicCalendar.kt   # kalender Hijriah tabular + arah kiblat
-│   ├── Data.kt              # 46 kota, dalil Al-Qur'an/Hadits, info sunnah
+│   ├── Data.kt              # kota Indonesia & dunia, dalil, info sunnah + kategori & praktik sahabat
 │   ├── Schedule.kt          # menyusun pengingat wajib+sunnah harian (termasuk Jumat & Ramadhan)
-│   └── Store.kt             # pengaturan lokal (SharedPreferences)
+│   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
+│   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
+│   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid
+├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck
+├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
 ├── widget/                  # widget layar utama
-└── ui/                      # tema, komponen bersama, layar Sunnah, Dalil, Pengaturan, Kiblat
+└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat
 ```
 
 ## Lisensi & penggunaan
@@ -111,6 +144,14 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.0** — rombak UI/UX total ala Duolingo (kartu tebal, Nunito, animasi halus, misi harian 5
+  shalat, streak, strip mingguan, confetti); **nilai XP & level 1–7** (manual +10, di masjid +25,
+  lengkap 5/5 +20); **deteksi masjid opt-in** dengan izin lokasi latar belakang pada rentang
+  adzan→Ba'diyah tiap shalat wajib (sumber OpenStreetMap, cache 30 hari) + tombol “Saya di masjid
+  sekarang”; lokasi otomatis hemat baterai tiap aplikasi dibuka (≤1 fix/3 mnt, timeout 6 dtk,
+  reschedule hanya bila >1 km/zonawaktu berubah) dengan tampilan **kode negara, provinsi,
+  kota/kabupaten di seluruh dunia**; layar Sunnah tersusun 4 kategori + praktik sahabat;
+  **pembaruan dalam aplikasi** dari GitHub Releases dengan verifikasi paket & tanda tangan.
 - **v1.2.0** — pilihan jam pengingat Tahajjud kini mengikuti **awal sepertiga malam terakhir**
   di lokasi (dihitung ulang tiap malam dari Maghrib→Subuh), dalil praktik Abu Bakar, Umar, dan
   Abdullah bin Umar ditambahkan ke kartu Tahajjud, serta chip “15 menit” pada pengaturan pengingat

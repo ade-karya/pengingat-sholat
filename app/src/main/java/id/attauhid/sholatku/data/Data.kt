@@ -6,11 +6,15 @@ data class City(
     val latitude: Double,
     val longitude: Double,
     val timeZoneId: String,
+    val countryCode: String = "ID",
+    val countryName: String = "Indonesia",
 )
 
 /**
- * Kota-kota Indonesia (koordinat pusat kota, perkiraan). Zona waktu mengikuti
- * wilayah WIB/WITA/WIT. Pengguna juga dapat memakai GPS ("Lokasi saya").
+ * Kota-kota Indonesia (koordinat pusat kota, perkiraan) dan beberapa kota besar
+ * dunia sebagai pintu darurat bila GPS tidak dapat dipakai. Zona waktu mengikuti
+ * wilayah masing-masing. Pengguna di mana pun tetap disarankan memakai GPS agar
+ * kabupaten/kota, provinsi, dan kode negaranya terisi otomatis.
  */
 object Cities {
     private const val WIB = "Asia/Jakarta"
@@ -64,9 +68,32 @@ object Cities {
         City("Sorong", "Papua Barat Daya", -0.8800, 131.2921, WIT),
         City("Jayapura", "Papua", -2.5916, 140.6691, WIT),
         City("Merauke", "Papua Selatan", -8.4711, 140.4041, WIT),
+        // Beberapa kota dunia — hanya untuk pemilihan manual saat GPS tidak tersedia.
+        City("Kuala Lumpur", "Wilayah Federal", 3.1390, 101.6869, "Asia/Kuala_Lumpur", "MY", "Malaysia"),
+        City("Singapura", "Singapura", 1.3521, 103.8198, "Asia/Singapore", "SG", "Singapura"),
+        City("Mekkah", "Makkah", 21.4225, 39.8262, "Asia/Riyadh", "SA", "Arab Saudi"),
+        City("Madinah", "Madinah", 24.4672, 39.6111, "Asia/Riyadh", "SA", "Arab Saudi"),
+        City("Kairo", "Kairo", 30.0444, 31.2357, "Africa/Cairo", "EG", "Mesir"),
+        City("Istanbul", "Istanbul", 41.0082, 28.9784, "Europe/Istanbul", "TR", "Türkiye"),
+        City("Dubai", "Dubai", 25.2048, 55.2708, "Asia/Dubai", "AE", "Uni Emirat Arab"),
+        City("London", "Inggris", 51.5074, -0.1278, "Europe/London", "GB", "Inggris Raya"),
+        City("New York", "New York", 40.7128, -74.0060, "America/New_York", "US", "Amerika Serikat"),
+        City("Tokyo", "Tokyo", 35.6762, 139.6503, "Asia/Tokyo", "JP", "Jepang"),
+        City("Sydney", "New South Wales", -33.8688, 151.2093, "Australia/Sydney", "AU", "Australia"),
     )
 
     fun find(name: String): City? = all.firstOrNull { it.name == name }
+
+    fun search(query: String): List<City> {
+        val q = query.trim()
+        if (q.isBlank()) return all
+        return all.filter { city ->
+            city.name.contains(q, true) ||
+                city.province.contains(q, true) ||
+                city.countryName.contains(q, true) ||
+                city.countryCode.equals(q, true)
+        }
+    }
 }
 
 data class Dalil(
@@ -418,4 +445,140 @@ object SunnahInfo {
     val unscheduled: List<Info> = listOf(tahiyatulMasjid, istikharah, kusuf)
 
     fun byId(id: String): Info? = allScheduled.firstOrNull { it.id == id } ?: unscheduled.firstOrNull { it.id == id }
+}
+
+/** Praktik para sahabat, ditampilkan per kategori shalat sunnah. */
+data class SahabatPractice(
+    val title: String,
+    val detail: String,
+    val source: String,
+)
+
+data class SunnahCategory(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val infoIds: List<String>,
+    val practices: List<SahabatPractice>,
+)
+
+/**
+ * Pengelompokan sunnah agar layar tidak menjadi daftar panjang yang ramai.
+ * Urutannya mengikuti ritme hari: rawatib → malam → pagi → kebutuhan.
+ */
+object SunnahCategories {
+    val rawatib = SunnahCategory(
+        id = "rawatib",
+        title = "Rawatib harian",
+        subtitle = "Mengiringi shalat wajib — 12 rakaat mu'akkad dan tambahan opsional.",
+        infoIds = listOf(
+            "qabliyah_subuh", "qabliyah_dhuhr", "badiyah_dhuhr", "qabliyah_ashar",
+            "qabliyah_maghrib", "badiyah_maghrib", "badiyah_isya", "badiyah_jumat",
+        ),
+        practices = listOf(
+            SahabatPractice(
+                "Aisyah tidak meninggalkan rawatib Nabi ﷺ",
+                "Aisyah radhiyallahu ‘anha berkata: Nabi ﷺ tidak pernah meninggalkan empat rakaat " +
+                    "sebelum Dzuhur dan dua rakaat sebelum Subuh.",
+                "HR. Bukhari no. 1182",
+            ),
+            SahabatPractice(
+                "Ummu Habibah meriwayatkan janji rumah di surga",
+                "Ummu Habibah radhiyallahu ‘anha mendengar Nabi ﷺ bersabda: barang siapa shalat dua belas " +
+                    "rakaat dalam sehari semalam, akan dibangunkan baginya rumah di surga.",
+                "HR. Muslim no. 728",
+            ),
+        ),
+    )
+
+    val malam = SunnahCategory(
+        id = "malam",
+        title = "Shalat malam",
+        subtitle = "Tahajjud, Witir, dan Tarawih — mengikuti kemampuan, bukan target yang memberatkan.",
+        infoIds = listOf("tahajjud", "witir", "tarawih"),
+        practices = listOf(
+            SahabatPractice(
+                "Abu Bakar memilih witir di awal malam",
+                "Nabi ﷺ bertanya kepada Abu Bakar: ‘Kapan engkau berwitir?’ Ia menjawab: ‘Aku berwitir di awal " +
+                    "malam.’ Nabi ﷺ bersabda: ‘Orang ini mengambil jalan kehati-hatian.’",
+                "HR. Abu Dawud no. 1434 — sahih menurut Al-Albani",
+            ),
+            SahabatPractice(
+                "Umar memilih witir di akhir malam",
+                "Umar radhiyallahu ‘anhu menjawab: ‘Di akhir malam.’ Nabi ﷺ bersabda: ‘Orang ini mengambil " +
+                    "jalan kekuatan.’",
+                "HR. Abu Dawud no. 1434",
+            ),
+            SahabatPractice(
+                "Umar membangunkan keluarganya",
+                "Pada akhir malam Umar membangunkan keluarganya seraya berkata: ‘Shalat, shalat!’ Lalu ia " +
+                    "membaca: ‘Dan perintahkanlah keluargamu mendirikan shalat…’ (QS. Thaha: 132).",
+                "Muwatta Malik no. 259 — atsar sahih",
+            ),
+            SahabatPractice(
+                "Abdullah bin Umar menghidupkan malam",
+                "Nabi ﷺ bersabda: ‘Sebaik-baik lelaki adalah Abdullah, seandainya ia shalat malam.’ Setelah itu " +
+                    "Abdullah bin Umar hanya tidur sedikit di malam hari dan menghidupkan malam dengan shalat.",
+                "HR. Bukhari no. 1121 & 3738, Muslim no. 2479a",
+            ),
+            SahabatPractice(
+                "Umar menghidupkan Tarawih berjamaah",
+                "Umar mengumpulkan orang-orang untuk shalat Tarawih berjamaah di masjid, lalu berkata: " +
+                    "‘Sebaik-baik bid‘ah adalah ini.’",
+                "HR. Bukhari no. 2010",
+            ),
+        ),
+    )
+
+    val pagi = SunnahCategory(
+        id = "pagi",
+        title = "Dhuha & pagi",
+        subtitle = "Sedekah seluruh persendian dan wasiat yang dijaga para sahabat.",
+        infoIds = listOf("dhuha"),
+        practices = listOf(
+            SahabatPractice(
+                "Abu Hurairah menjaga wasiat Dhuha",
+                "Kekasihku ﷺ mewasiatkan kepadaku tiga hal: puasa tiga hari setiap bulan, dua rakaat Dhuha, " +
+                    "dan agar aku berwitir sebelum tidur.",
+                "HR. Bukhari no. 1178, Muslim no. 721",
+            ),
+            SahabatPractice(
+                "Aisyah menyaksikan Dhuha Nabi ﷺ",
+                "Aisyah radhiyallahu ‘anha berkata: Rasulullah ﷺ shalat Dhuha empat rakaat dan menambah " +
+                    "sesuai kehendak Allah.",
+                "HR. Muslim no. 719",
+            ),
+        ),
+    )
+
+    val kebutuhan = SunnahCategory(
+        id = "kebutuhan",
+        title = "Saat dibutuhkan",
+        subtitle = "Tanpa alarm — dikerjakan sesuai keadaan dan kebutuhan.",
+        infoIds = listOf("tahiyatul_masjid", "istikharah", "kusuf"),
+        practices = listOf(
+            SahabatPractice(
+                "Jabir belajar istikharah dari Nabi ﷺ",
+                "Nabi ﷺ mengajarkan kami istikharah dalam segala perkara, sebagaimana beliau mengajarkan " +
+                    "surat dari Al-Qur'an.",
+                "HR. Bukhari no. 6382",
+            ),
+            SahabatPractice(
+                "Tahiyatul Masjid sebelum duduk",
+                "Apabila salah seorang dari kalian masuk masjid, hendaknya ia shalat dua rakaat sebelum duduk.",
+                "HR. Bukhari no. 1163, Muslim no. 714",
+            ),
+            SahabatPractice(
+                "Shalat gerhana dan sedekah",
+                "Apabila kalian melihat gerhana, berdoalah, bertakbirlah, shalatlah, dan bersedekahlah.",
+                "HR. Bukhari no. 1040, Muslim no. 901",
+            ),
+        ),
+    )
+
+    val all: List<SunnahCategory> = listOf(rawatib, malam, pagi, kebutuhan)
+
+    fun byId(id: String): SunnahCategory? = all.firstOrNull { it.id == id }
+
+    fun forInfo(infoId: String): SunnahCategory? = all.firstOrNull { infoId in it.infoIds }
 }

@@ -10,115 +10,174 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.attauhid.sholatku.R
 
 // ---------------------------------------------------------------- palet
-// Zamrud (brand), emas (aksen), krem (latar). Emas terang dipakai untuk teks
-// di atas hijau tua; emas gelap dipakai untuk teks di atas latar terang agar
-// kontras tetap ≥ 4,5:1 (pedoman aksesibilitas WCAG AA).
-val DeepGreen = Color(0xFF0B5D3B)
-val DeepGreenDark = Color(0xFF073D27)
-val Gold = Color(0xFFC9A227)
-val GoldLight = Color(0xFFF0D48A)
-val GoldInk = Color(0xFF7A5B00)
-val Cream = Color(0xFFFFF9EE)
-val SoftGreen = Color(0xFFE3F2E9)
-val SoftGold = Color(0xFFF7EAC2)
+// Hijau zamrud yang hangat + kuning mangga + biru langit. Warna aksen dibuat
+// jenuh seperti aplikasi belajar harian, tetapi teks tetap memakai kontras
+// WCAG AA: hijau tua untuk teks di atas putih, putih untuk tombol hijau.
+val BrandGreen = Color(0xFF168447)
+val BrandGreenDark = Color(0xFF0C6333)
+val BrandGreenDeep = Color(0xFF073D21)
+val BrandGreenSoft = Color(0xFFDCF5E4)
+val LeafGreen = Color(0xFF58CC02)
+val BerryBlue = Color(0xFF2F8FE0)
+val BerryBlueSoft = Color(0xFFDDEEFF)
+val Mango = Color(0xFFFFC53D)
+val Gold = Color(0xFFF5B301)
+val GoldLight = Color(0xFFFFE08A)
+val MangoInk = Color(0xFF5A3B00)
+val MangoSoft = Color(0xFFFFF1C2)
+val Coral = Color(0xFFFF6B5E)
+val CoralSoft = Color(0xFFFFE4DF)
+val Lavender = Color(0xFF7C6AE8)
+val LavenderSoft = Color(0xFFECE8FF)
+val Ink = Color(0xFF17251C)
+val MutedInk = Color(0xFF5D7264)
+val CanvasCream = Color(0xFFF6FBF4)
+val Paper = Color(0xFFFFFFFF)
+val LineSoft = Color(0xFFD7E8D9)
+val FlameOrange = Color(0xFFF97316)
 
 // ---------------------------------------------------------------- tipografi
-// Judul memakai serif sistem (Noto Serif) untuk nuansa tenang-editorial;
-// isi memakai sans bawaan agar tetap sangat terbaca di layar kecil.
+// Nunito dipaketkan di res/font agar tetap luring. Huruf membulat dan tebal
+// memberi kesan ramah tanpa mengorbankan keterbacaan.
+val AppFont = FontFamily(
+    Font(R.font.nunito_400, FontWeight.Normal),
+    Font(R.font.nunito_600, FontWeight.SemiBold),
+    Font(R.font.nunito_700, FontWeight.Bold),
+    Font(R.font.nunito_800, FontWeight.ExtraBold),
+    Font(R.font.nunito_900, FontWeight.Black),
+)
+
 private val AppTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 52.sp, lineHeight = 58.sp, letterSpacing = (-0.5).sp,
+        fontFamily = AppFont, fontWeight = FontWeight.Black,
+        fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-0.8).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-0.25).sp,
+        fontFamily = AppFont, fontWeight = FontWeight.Black,
+        fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.5).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 36.sp, lineHeight = 42.sp,
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.3).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 32.sp, lineHeight = 38.sp,
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 28.sp, lineHeight = 34.sp,
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 24.sp, lineHeight = 30.sp,
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 22.sp, lineHeight = 28.sp,
     ),
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 0.2.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.9.sp),
+    titleLarge = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 20.sp, lineHeight = 26.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Bold,
+        fontSize = 17.sp, lineHeight = 23.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Bold,
+        fontSize = 15.sp, lineHeight = 21.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Normal,
+        fontSize = 16.sp, lineHeight = 24.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Normal,
+        fontSize = 14.sp, lineHeight = 21.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp, lineHeight = 18.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.Bold,
+        fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = AppFont, fontWeight = FontWeight.ExtraBold,
+        fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.7.sp,
+    ),
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
 
 // ---------------------------------------------------------------- skema warna
 private val LightColors = lightColorScheme(
-    primary = DeepGreen,
+    primary = BrandGreen,
     onPrimary = Color.White,
-    primaryContainer = SoftGreen,
-    onPrimaryContainer = DeepGreenDark,
-    secondary = GoldInk,
+    primaryContainer = BrandGreenSoft,
+    onPrimaryContainer = BrandGreenDeep,
+    secondary = MangoInk,
     onSecondary = Color.White,
-    secondaryContainer = SoftGold,
-    onSecondaryContainer = Color(0xFF433200),
-    tertiary = Color(0xFF146B4A),
+    secondaryContainer = MangoSoft,
+    onSecondaryContainer = Color(0xFF3F2D00),
+    tertiary = Color(0xFF1F6FA8),
     onTertiary = Color.White,
-    background = Cream,
-    onBackground = Color(0xFF16241D),
-    surface = Color.White,
-    onSurface = Color(0xFF16241D),
-    surfaceVariant = Color(0xFFEDF2EE),
-    onSurfaceVariant = Color(0xFF40554A),
-    outline = Color(0xFF71857A),
-    outlineVariant = Color(0xFFD5E2D9),
-    errorContainer = Color(0xFFFFDAD6),
+    tertiaryContainer = BerryBlueSoft,
+    onTertiaryContainer = Color(0xFF062D4A),
+    background = CanvasCream,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFEDF7EE),
+    onSurfaceVariant = MutedInk,
+    outline = Color(0xFF9DBEA5),
+    outlineVariant = LineSoft,
+    error = Color(0xFFB3261E),
+    errorContainer = Color(0xFFFFE1DE),
+    onError = Color.White,
     onErrorContainer = Color(0xFF410002),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF7ED3A8),
-    onPrimary = Color(0xFF043021),
-    primaryContainer = Color(0xFF1B4A34),
-    onPrimaryContainer = Color(0xFFC9EFD9),
-    secondary = GoldLight,
-    onSecondary = Color(0xFF3A2E00),
-    secondaryContainer = Color(0xFF4C3A00),
-    onSecondaryContainer = Color(0xFFF7E2A8),
-    tertiary = Color(0xFF8CD5B0),
-    onTertiary = Color(0xFF043021),
-    background = Color(0xFF0C1310),
-    onBackground = Color(0xFFE6F0EA),
-    surface = Color(0xFF141D18),
-    onSurface = Color(0xFFE6F0EA),
-    surfaceVariant = Color(0xFF223129),
-    onSurfaceVariant = Color(0xFFB9CFC2),
-    outline = Color(0xFF8AA295),
-    outlineVariant = Color(0xFF33453A),
+    primary = Color(0xFF6EDB96),
+    onPrimary = Color(0xFF04301A),
+    primaryContainer = Color(0xFF13502F),
+    onPrimaryContainer = Color(0xFFC9F5D7),
+    secondary = Color(0xFFFFD166),
+    onSecondary = Color(0xFF3D2B00),
+    secondaryContainer = Color(0xFF4A3600),
+    onSecondaryContainer = Color(0xFFFFE9A8),
+    tertiary = Color(0xFF8CCBFF),
+    onTertiary = Color(0xFF003353),
+    tertiaryContainer = Color(0xFF0D3E5C),
+    onTertiaryContainer = Color(0xFFCDE8FF),
+    background = Color(0xFF0C1510),
+    onBackground = Color(0xFFE6F1E9),
+    surface = Color(0xFF142019),
+    onSurface = Color(0xFFE6F1E9),
+    surfaceVariant = Color(0xFF1E2D24),
+    onSurfaceVariant = Color(0xFFB4C9BA),
+    outline = Color(0xFF7D9C87),
+    outlineVariant = Color(0xFF2D4336),
+    error = Color(0xFFFFB4AB),
     errorContainer = Color(0xFF93000A),
+    onError = Color(0xFF690005),
     onErrorContainer = Color(0xFFFFDAD6),
 )
 

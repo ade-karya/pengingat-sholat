@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Dipakai untuk memeriksa pembaruan GitHub dan, hanya bila deteksi masjid
+         diaktifkan pengguna, mencari masjid terdekat dari OpenStreetMap. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- API 31–32: izin exact-alarm diminta pengguna. API 33+: USE_EXACT_ALARM terpasang otomatis
          untuk aplikasi alarm (pengingat waktu shalat adalah fungsi alarm inti). -->
     <uses-permission
@@ -12,11 +16,21 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Android 10+: hanya diminta setelah izin foreground diberikan dan hanya
+         dipakai pada waktu shalat wajib bila sakelar deteksi masjid diaktifkan. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature
         android:name="android.hardware.location.gps"
         android:required="false" />
+
+    <!-- Memeriksa ketersediaan layar izin pasang APK untuk pembaruan dalam aplikasi. -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -26,6 +40,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PengingatSholat"
         tools:targetApi="35">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <activity
             android:name=".MainActivity"

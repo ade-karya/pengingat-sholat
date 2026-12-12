@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.TimeZone
@@ -26,6 +27,55 @@ class SettingsStore(context: Context) {
     var timeZoneId by mutableStateOf(prefs.getString("tz", "Asia/Jakarta") ?: "Asia/Jakarta")
         private set
     var isGps by mutableStateOf(prefs.getBoolean("gps", false))
+        private set
+
+    // Detail wilayah hasil GPS. Untuk pengguna lama yang memilih kota manual,
+    // nilai awal diambil dari daftar kota agar kode negara/provinsi langsung terisi.
+    private val seedCity: City? = if (prefs.getBoolean("gps", false)) {
+        null
+    } else {
+        Cities.find(prefs.getString("city", "Jakarta") ?: "Jakarta")
+    }
+    var countryCode by mutableStateOf(
+        prefs.getString("loc_country_code", seedCity?.countryCode ?: "") ?: ""
+    )
+        private set
+    var countryName by mutableStateOf(
+        prefs.getString("loc_country_name", seedCity?.countryName ?: "") ?: ""
+    )
+        private set
+    var province by mutableStateOf(
+        prefs.getString("loc_province", seedCity?.province ?: "") ?: ""
+    )
+        private set
+    var cityDetail by mutableStateOf(
+        prefs.getString("loc_city", seedCity?.name ?: "") ?: ""
+    )
+        private set
+    var district by mutableStateOf(prefs.getString("loc_district", "") ?: "")
+        private set
+    var locationResolvedAt by mutableLongStateOf(prefs.getLong("loc_resolved_at", 0L))
+        private set
+    /**
+     * Mode lokasi otomatis: saat aplikasi dibuka, lokasi GPS disegarkan dengan
+     * jeda aman. Memilih kota secara manual akan mematikan mode ini.
+     */
+    var autoLocation by mutableStateOf(
+        if (prefs.contains("autoLocation")) prefs.getBoolean("autoLocation", true)
+        // Migrasi v1.2.0: pengguna yang sudah memilih kota manual tidak langsung
+        // ditimpa GPS; pengguna baru memakai mode otomatis.
+        else !prefs.contains("city") || prefs.getBoolean("gps", false)
+    )
+        private set
+    var lastLocationAttemptAt by mutableLongStateOf(prefs.getLong("lastLocationAttempt", 0L))
+        private set
+    /**
+     * Opt-in (bawaan mati): saat waktu shalat wajib tiba — dan sekali lagi
+     * 10 menit kemudian — aplikasi membaca lokasi satu kali untuk mengetahui
+     * apakah pengguna berada di masjid. Membutuhkan izin lokasi latar belakang
+     * (“Izinkan selalu”) pada Android 10+.
+     */
+    var mosqueCheckEnabled by mutableStateOf(prefs.getBoolean("mosqueCheck", false))
         private set
 
     var method by mutableStateOf(
@@ -74,24 +124,130 @@ class SettingsStore(context: Context) {
 
     fun setCity(city: City) {
         cityName = city.name; latitude = city.latitude; longitude = city.longitude
-        timeZoneId = city.timeZoneId; isGps = false
+        timeZoneId = city.timeZoneId; isGps = false; autoLocation = false
+        val details = LocationDetails.forCity(city)
+        applyDetailsToState(details)
         prefs.edit()
             .putString("city", city.name)
             .putFloat("lat", city.latitude.toFloat())
             .putFloat("lng", city.longitude.toFloat())
             .putString("tz", city.timeZoneId)
             .putBoolean("gps", false)
+            .putBoolean("autoLocation", false)
+            .putDetails(details)
             .apply()
     }
 
-    fun setGpsLocation(lat: Double, lng: Double, tz: TimeZone) {
-        cityName = "Lokasi saya (GPS)"
-        latitude = lat; longitude = lng; timeZoneId = tz.id; isGps = true
+    /**
+     * Menyimpan koordinat GPS. Bila [details] tersedia (hasil reverse geocoding),
+     * nama kota, provinsi, dan negara langsung diisi; bila tidak, label netral
+     * dipakai sampai pembacaan wilayah berhasil.
+     */
+    fun setGpsLocation(
+        lat: Double,
+        lng: Double,
+        tz: TimeZone,
+        details: LocationDetails? = null,
+    ) {
+        latitude = lat; longitude = lng; timeZoneId = tz.id; isGps = true; autoLocation = true
+        val resolved = details?.takeIf { it.hasArea }
+        if (resolved != null) {
+            cityName = resolved.city.ifBlank { resolved.province }
+                .ifBlank { resolved.countryName }
+                .ifBlank { "Lokasi saya (GPS)" }
+            applyDetailsToState(resolved)
+        } else {
+            cityName = "Lokasi saya (GPS)"
+            clearDetailsState()
+        }
         prefs.edit()
             .putString("city", cityName)
             .putFloat("lat", lat.toFloat()).putFloat("lng", lng.toFloat())
             .putString("tz", tz.id).putBoolean("gps", true)
+            .putBoolean("autoLocation", true)
+            .apply {
+                if (resolved != null) putDetails(resolved) else removeDetails()
+            }
             .apply()
+    }
+
+    /** Dipakai saat wilayah berhasil dibaca tanpa perlu mengubah koordinat. */
+    fun setLocationDetails(details: LocationDetails) {
+        if (!details.hasArea) return
+        applyDetailsToState(details)
+        if (isGps && details.city.isNotBlank()) cityName = details.city
+        prefs.edit()
+            .putString("city", cityName)
+            .putDetails(details)
+            .apply()
+    }
+
+    fun updateAutoLocation(enabled: Boolean) {
+        autoLocation = enabled
+        prefs.edit().putBoolean("autoLocation", enabled).apply()
+    }
+
+    fun updateMosqueCheckEnabled(enabled: Boolean) {
+        mosqueCheckEnabled = enabled
+        prefs.edit().putBoolean("mosqueCheck", enabled).apply()
+    }
+
+    fun locationDetails(): LocationDetails = LocationDetails(
+        countryCode = countryCode,
+        countryName = countryName,
+        province = province,
+        city = cityDetail,
+        district = district,
+        resolvedAt = locationResolvedAt,
+    )
+
+    /** Baris ringkas untuk header: "Kota Bandung, Jawa Barat, Indonesia". */
+    fun areaLine(includeDistrict: Boolean = false): String {
+        val line = locationDetails().areaLine(includeDistrict)
+        return line.ifBlank { cityName }
+    }
+
+    fun countryLabel(): String = locationDetails().countryLabel().ifBlank { countryName }
+
+    private fun applyDetailsToState(details: LocationDetails) {
+        countryCode = details.countryCode
+        countryName = details.countryName
+        province = details.province
+        cityDetail = details.city
+        district = details.district
+        locationResolvedAt = details.resolvedAt
+    }
+
+    private fun clearDetailsState() {
+        countryCode = ""
+        countryName = ""
+        province = ""
+        cityDetail = ""
+        district = ""
+        locationResolvedAt = 0L
+    }
+
+    private fun SharedPreferences.Editor.putDetails(details: LocationDetails): SharedPreferences.Editor = apply {
+        putString("loc_country_code", details.countryCode)
+        putString("loc_country_name", details.countryName)
+        putString("loc_province", details.province)
+        putString("loc_city", details.city)
+        putString("loc_district", details.district)
+        putLong("loc_resolved_at", details.resolvedAt)
+    }
+
+    private fun SharedPreferences.Editor.removeDetails(): SharedPreferences.Editor = apply {
+        remove("loc_country_code")
+        remove("loc_country_name")
+        remove("loc_province")
+        remove("loc_city")
+        remove("loc_district")
+        remove("loc_resolved_at")
+    }
+
+    fun markLocationAttempt(at: Long) {
+        lastLocationAttemptAt = at
+        prefs.edit().putLong("lastLocationAttempt", at).apply()
     }
 
     fun updateMethod(m: CalculationMethod) {
