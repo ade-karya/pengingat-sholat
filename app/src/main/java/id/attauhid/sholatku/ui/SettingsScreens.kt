@@ -430,8 +430,12 @@ fun SettingsScreen(
                 SubLabel("Kalender Hijriah")
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "Tanggal Hijriah yang ditampilkan adalah kalender tabular. Awal Ramadhan/Syawal/Dzulhijjah " +
-                        "mengikuti keputusan pemerintah melalui sidang isbat (rukyat/hisab), bukan angka tabular aplikasi ini.",
+                    "Tanggal Masehi berganti tengah malam, sedangkan tanggal Hijriah yang ditampilkan aplikasi " +
+                        "berganti saat Maghrib (matahari terbenam): sesudah Maghrib label Hijriah sudah memakai " +
+                        "tanggal Islam berikutnya, dan penentu malam Ramadhan/Tarawih mengikuti tanggal Islam " +
+                        "pada malam itu. Angka harinya adalah kalender tabular (dapat berbeda ±1 hari dari " +
+                        "hisab/rukyat setempat); awal Ramadhan/Syawal/Dzulhijjah mengikuti keputusan pemerintah " +
+                        "melalui sidang isbat, bukan angka tabular aplikasi ini.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))

@@ -25,6 +25,13 @@ data class HijriDate(val year: Int, val month: Int, val day: Int) {
  *
  * Dipakai aplikasi hanya untuk: label tanggal Hijriah & penanda bulan Ramadhan
  * (waktu Tarawih dan interval Isya Ummul Qura).
+ *
+ * Batas hari: kalender Masehi berganti tengah malam, sedangkan hari Islam
+ * berganti saat Maghrib (matahari terbenam). Karena itu ada dua pemetaan:
+ * [fromGregorian] memetakan tanggal Masehi, sedangkan [islamicDateAt] dan
+ * [islamicDateOnNightOf] memetakan tanggal Islam yang berlaku pada suatu
+ * momen/malam — keduanya dapat berbeda satu hari dari tanggal Masehi pada
+ * malam hari (setelah Maghrib sampai tengah malam).
  */
 object IslamicCalendar {
     private val LEAP_YEARS_IN_CYCLE = setOf(2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29)
@@ -51,6 +58,38 @@ object IslamicCalendar {
 
     fun isRamadan(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): Boolean =
         fromGregorian(millis, timeZone).month == 9
+
+    /**
+     * Tanggal Islam yang berlaku pada momen [millis], dengan batas Maghrib
+     * ([maghribMillis] untuk tanggal Masehi yang sama). Sebelum Maghrib sama
+     * dengan tanggal Masehi; mulai Maghrib sudah masuk tanggal Islam berikutnya
+     * dan tetap sama sampai Maghrib berikutnya — tidak berubah tengah malam.
+     */
+    fun islamicDateAt(millis: Long, timeZone: TimeZone, maghribMillis: Long): HijriDate {
+        if (millis < maghribMillis) return fromGregorian(millis, timeZone)
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = millis
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return fromGregorian(cal)
+    }
+
+    /**
+     * Tanggal Islam yang dimulai pada Maghrib tanggal Masehi [gregorianDayMillis]
+     * (malam itu). Dipakai untuk hal-hal yang berlaku pada malam hari,
+     * misalnya Tarawih setelah Isya dan interval Isya pada malam Ramadhan.
+     */
+    fun islamicDateOnNightOf(gregorianDayMillis: Long, timeZone: TimeZone): HijriDate {
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = gregorianDayMillis
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return fromGregorian(cal)
+    }
+
+    /** Apakah malam tanggal Masehi tersebut adalah malam bulan Ramadhan? */
+    fun isRamadanOnNightOf(gregorianDayMillis: Long, timeZone: TimeZone): Boolean =
+        islamicDateOnNightOf(gregorianDayMillis, timeZone).month == 9
 
     /** Julian Day Number untuk tanggal Gregorian (Fliegel-Van Flandern). */
     internal fun gregorianToJdn(year: Int, month: Int, day: Int): Long {

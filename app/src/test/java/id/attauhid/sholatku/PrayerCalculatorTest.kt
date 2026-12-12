@@ -108,6 +108,40 @@ class PrayerCalculatorTest {
     }
 
     @Test
+    fun hijri_berganti_saat_maghrib_bukan_tengah_malam() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        fun at(day: Int, hour: Int, minute: Int): Long {
+            val c = Calendar.getInstance(tz)
+            c.set(2024, Calendar.MARCH, day, hour, minute, 0)
+            c.set(Calendar.MILLISECOND, 0)
+            return c.timeInMillis
+        }
+        // Maghrib Jakarta kisaran 18:05; batasnya momen itu, bukan 00:00.
+        val maghrib = at(11, 18, 5)
+
+        // Siang 11 Maret: tanggal Islam = tanggal Masehi 11 Maret.
+        assertEquals(
+            IslamicCalendar.fromGregorian(at(11, 12, 0), tz),
+            IslamicCalendar.islamicDateAt(at(11, 12, 0), tz, maghrib),
+        )
+        // Tepat Maghrib 11 Maret: sudah masuk tanggal Islam berikutnya (12 Maret).
+        assertEquals(
+            IslamicCalendar.fromGregorian(at(12, 12, 0), tz),
+            IslamicCalendar.islamicDateAt(at(11, 18, 5), tz, maghrib),
+        )
+        // Lewat tengah malam (12 Maret 00:30): tetap tanggal yang sama, tidak berubah.
+        assertEquals(
+            IslamicCalendar.fromGregorian(at(12, 12, 0), tz),
+            IslamicCalendar.islamicDateAt(at(12, 0, 30), tz, at(12, 18, 5)),
+        )
+        // Malam 11 Maret (setelah Isya) memakai tanggal Islam 12 Maret.
+        assertEquals(
+            IslamicCalendar.fromGregorian(at(12, 12, 0), tz),
+            IslamicCalendar.islamicDateOnNightOf(at(11, 0, 0), tz),
+        )
+    }
+
+    @Test
     fun kiblat_jakarta() {
         // Dari Jakarta kiblat ≈ 295° (barat laut).
         val b = Qibla.bearingDegrees(-6.2088, 106.8456)

@@ -223,7 +223,8 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
             TahajjudTiming.triggerMillis(lastThirdStart, nightFajr, offset)?.let { offset to it }
         }
     }
-    val hijriToday = IslamicCalendar.fromGregorian(dayStart, store.timeZone)
+    // Tanggal Islam malam ini: yang dimulai sejak Maghrib hari ini (untuk Tarawih).
+    val hijriTonight = IslamicCalendar.islamicDateOnNightOf(dayStart, store.timeZone)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -302,7 +303,7 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                 nightFajr = nightFajr,
                 nightMaghrib = nightMaghrib,
                 tahajjudOptions = tahajjudOptions,
-                hijriToday = hijriToday,
+                hijriTonight = hijriTonight,
             )
         }
 
@@ -331,7 +332,7 @@ private fun SunnahCategoryCard(
     nightFajr: Long,
     nightMaghrib: Long,
     tahajjudOptions: List<Pair<Int, Long>>,
-    hijriToday: HijriDate,
+    hijriTonight: HijriDate,
 ) {
     val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
     val activeCount = infos.count { it.scheduled && store.isSunnahEnabled(it.id) }
@@ -423,7 +424,7 @@ private fun SunnahCategoryCard(
                         nightFajr = nightFajr,
                         nightMaghrib = nightMaghrib,
                         tahajjudOptions = tahajjudOptions,
-                        hijriToday = hijriToday,
+                        hijriTonight = hijriTonight,
                     )
                     if (info != infos.last()) {
                         Spacer(Modifier.height(7.dp))
@@ -528,7 +529,7 @@ private fun SunnahItem(
     nightFajr: Long,
     nightMaghrib: Long,
     tahajjudOptions: List<Pair<Int, Long>>,
-    hijriToday: HijriDate,
+    hijriTonight: HijriDate,
 ) {
     Surface(
         onClick = onToggle,
@@ -690,11 +691,13 @@ private fun SunnahItem(
 
                     if (info.id == "tarawih") {
                         Text(
-                            if (hijriToday.month == 9)
-                                "Saat ini Ramadhan (${hijriToday}) — pengingat Tarawih aktif setelah Isya bila diaktifkan."
+                            if (hijriTonight.month == 9)
+                                "Malam ini tanggal Islam ${hijriTonight} (sejak Maghrib) — pengingat Tarawih " +
+                                    "aktif setelah Isya bila diaktifkan."
                             else
-                                "Saat ini ${hijriToday}. Pengingat Tarawih hanya muncul pada bulan Ramadhan " +
-                                    "(tanggal tabular; awal Ramadhan mengikuti sidang isbat pemerintah).",
+                                "Malam ini tanggal Islam ${hijriTonight} (sejak Maghrib). Pengingat Tarawih " +
+                                    "hanya muncul pada malam bulan Ramadhan (tanggal tabular; awal Ramadhan " +
+                                    "mengikuti sidang isbat pemerintah).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

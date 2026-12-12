@@ -51,7 +51,10 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 > Dasar penentuan waktu: QS. An-Nisa' [4]:103, QS. Al-Isra' [17]:78, QS. Hud [11]:114,
 > dan hadits Jibril tentang waktu shalat (HR. Muslim 612). Hisab adalah ijtihad ahli falak —
 > bila berbeda 1–3 menit dengan jadwal resmi setempat, dahulukan jadwal resmi/masjid setempat.
-> Tanggal Hijriah yang ditampilkan bersifat tabular; awal Ramadhan/Syawal/Dzulhijjah mengikuti sidang isbat.
+> Tanggal Masehi berganti tengah malam, sedangkan tanggal Hijriah yang ditampilkan berganti saat
+> Maghrib (sejak matahari terbenam label memakai tanggal Islam berikutnya; penentu malam
+> Ramadhan/Tarawih mengikuti tanggal Islam malam itu). Angkanya bersifat tabular (±1 hari dari
+> hisab/rukyat setempat); awal Ramadhan/Syawal/Dzulhijjah mengikuti sidang isbat.
 
 ## Fitur
 
@@ -144,6 +147,9 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.1** — perbaikan batas kalender: tanggal Hijriah kini berganti saat **Maghrib** (bukan tengah
+  malam seperti Masehi), dan penanda malam Ramadhan untuk Tarawih serta interval Isya Ummul Qura
+  memakai tanggal Islam malam itu — malam pertama Ramadhan kini benar terdeteksi sejak Isya.
 - **v1.3.0** — rombak UI/UX total ala Duolingo (kartu tebal, Nunito, animasi halus, misi harian 5
   shalat, streak, strip mingguan, confetti); **nilai XP & level 1–7** (manual +10, di masjid +25,
   lengkap 5/5 +20); **deteksi masjid opt-in** dengan izin lokasi latar belakang pada rentang

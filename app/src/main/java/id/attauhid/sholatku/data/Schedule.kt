@@ -83,8 +83,9 @@ object ScheduleBuilder {
         val cal = Calendar.getInstance(tz).apply { timeInMillis = start }
         val isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
         val times = store.prayerTimesFor(start)
-        val hijri = IslamicCalendar.fromGregorian(start, tz)
-        val isRamadan = hijri.month == 9
+        // Tarawih dikerjakan setelah Isya, yaitu pada tanggal Islam yang dimulai
+        // sejak Maghrib tanggal Masehi ini — bukan tanggal Masehinya sendiri.
+        val isRamadan = IslamicCalendar.isRamadanOnNightOf(start, tz)
         val out = mutableListOf<Reminder>()
 
         fun wajibEnabled(kind: PrayerKind) = forceIncludeAll || store.isWajibEnabled(kind)

@@ -154,7 +154,9 @@ fun HomeScreen(
     val nextWajib = allTodayTomorrow.firstOrNull { it.kind == ReminderKind.WAJIB && it.triggerMillis > now }
     val nextAny = allTodayTomorrow.firstOrNull { it.triggerMillis > now }
     val nextSunnah = allTodayTomorrow.firstOrNull { it.kind == ReminderKind.SUNNAH && it.triggerMillis > now }
-    val hijri = id.attauhid.sholatku.data.IslamicCalendar.fromGregorian(dayStart, tz)
+    // Tanggal Hijriah berganti saat Maghrib (bukan tengah malam): sesudah
+    // Maghrib hari ini label sudah memakai tanggal Islam berikutnya.
+    val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(now, tz, times.maghrib)
     val isFriday = Calendar.getInstance(tz).apply { timeInMillis = dayStart }
         .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     val canExact = exactAlarmAllowed(context)

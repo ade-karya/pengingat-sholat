@@ -187,7 +187,10 @@ object PrayerCalculator {
         }
         var ishaMin = ishaMinRaw
         if (method.ishaIntervalMinutes != null) {
-            val hijri = IslamicCalendar.fromGregorian(day)
+            // Isya berada pada malam setelah Maghrib: yang berlaku adalah tanggal
+            // Islam yang dimulai Maghrib hari ini (mis. malam pertama Ramadhan
+            // sudah memakai interval Ramadhan).
+            val hijri = IslamicCalendar.islamicDateOnNightOf(day.timeInMillis, timeZone)
             val interval = if (hijri.month == 9 && method.ishaIntervalRamadanMinutes != null)
                 method.ishaIntervalRamadanMinutes else method.ishaIntervalMinutes
             ishaMin = sunsetFinal + interval
