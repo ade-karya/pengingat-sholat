@@ -86,7 +86,10 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   bila berpindah > 1 km atau zona waktu berubah. Hasilnya menampilkan **bendera + kode negara,
   provinsi, dan kota/kabupaten** (reverse-geocode, di-cache 30 hari) — berlaku di Indonesia maupun
   di seluruh dunia; daftar manual berisi 46 kota Indonesia dan kota-kota besar dunia
-- Kompas kiblat (sensor magnetik, jarum dihaluskan) dengan sudut kiblat great-circle ke Ka'bah
+- Kompas kiblat halus: sensor rotation-vector (fusion sistem; cadangan accelerometer+magnetometer
+  berfilter), koreksi deklination magnetik ke utara sejati, dial berputar dengan spring tanpa
+  overshoot, indikator akurasi/kalibrasi-8, gelembung level “datar”, getar lembut saat tepat kiblat,
+  sudut kiblat great-circle ke Ka'bah
 - Widget layar utama: shalat berikutnya + hitung mundur kasar
 - **Pemeriksaan pembaruan**: tombol “Periksa pembaruan” di Pengaturan memeriksa GitHub Releases lalu
   membuka halaman rilis resmi di browser. Aplikasi **tidak** mengunduh/memasang APK sendiri dan tidak
@@ -155,6 +158,11 @@ untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
 ## Riwayat rilis
 
+- **v1.3.4** — kompas kiblat dirombak mengikuti praktik terbaik Android (riset sensor & UX):
+  rotation-vector + fallback berfilter, heading aman 0°/360°, koreksi deklination ke utara sejati
+  (model WMM bawaan `GeomagneticField`), dial berputar mulus (spring kritis), angka derajat & mata
+  angin, indikator akurasi/kalibrasi gerakan-8, gelembung level ponsel datar, dan getar saat tepat
+  menghadap kiblat.
 - **v1.3.3** — perbaikan kepercayaan Play Protect: (1) pola *self-update* dicabut — izin
   `REQUEST_INSTALL_PACKAGES`, FileProvider, dan pengunduh/pemasang APK di dalam aplikasi dihapus;
   “Periksa pembaruan” kini hanya memeriksa GitHub lalu membuka halaman rilis resmi di browser;
