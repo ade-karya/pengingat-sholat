@@ -1,0 +1,125 @@
+package id.attauhid.sholatku
+
+import id.attauhid.sholatku.data.CalculationMethod
+import id.attauhid.sholatku.data.IslamicCalendar
+import id.attauhid.sholatku.data.Madhab
+import id.attauhid.sholatku.data.PrayerCalculator
+import id.attauhid.sholatku.data.Qibla
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+class PrayerCalculatorTest {
+
+    private fun millisAt(tz: TimeZone, year: Int, month1to12: Int, day: Int): Long {
+        val c = Calendar.getInstance(tz)
+        c.set(year, month1to12 - 1, day, 12, 0, 0)
+        c.set(Calendar.MILLISECOND, 0)
+        return c.timeInMillis
+    }
+
+    private fun fmt(millis: Long, tz: TimeZone): String =
+        SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(millis)
+
+    private fun minutesOfDay(s: String): Int {
+        val p = s.split(":"); return p[0].toInt() * 60 + p[1].toInt()
+    }
+
+    private fun assertWithin(actual: String, expected: String, toleranceMin: Int) {
+        val diff = kotlin.math.abs(minutesOfDay(actual) - minutesOfDay(expected))
+        assertTrue("Selisih $actual vs $expected = $diff menit (> $toleranceMin)", diff <= toleranceMin)
+    }
+
+    @Test
+    fun jakartaKemenag_maret2025_masuk_akal() {
+        // Jakarta, 1 Maret 2025 — jadwal resmi Kemenag (Bimas Islam):
+        // Subuh 04:43, Terbit 05:55, Dzuhur 12:08, Ashar 15:12, Maghrib 18:15, Isya 19:24 (WIB).
+        // Toleransi 2 menit (perbedaan koordinat kota & pembulatan).
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val t = PrayerCalculator.compute(
+            millisAt(tz, 2025, 3, 1), -6.2088, 106.8456, tz,
+            CalculationMethod.KEMENAG, Madhab.SHAFII, ikhtiyatMinutes = 2
+        )
+        println("Jakarta 2025-03-01 Kemenag(+2): Fajr=${fmt(t.fajr, tz)} Sunrise=${fmt(t.sunrise, tz)} Dhuhr=${fmt(t.dhuhr, tz)} Asr=${fmt(t.asr, tz)} Maghrib=${fmt(t.maghrib, tz)} Isha=${fmt(t.isha, tz)}")
+        assertWithin(fmt(t.fajr, tz), "04:43", 2)
+        assertWithin(fmt(t.sunrise, tz), "05:55", 2)
+        assertWithin(fmt(t.dhuhr, tz), "12:08", 2)
+        assertWithin(fmt(t.asr, tz), "15:12", 2)
+        assertWithin(fmt(t.maghrib, tz), "18:15", 2)
+        assertWithin(fmt(t.isha, tz), "19:24", 2)
+        assertTrue(t.fajr < t.sunrise && t.sunrise < t.dhuhr && t.dhuhr < t.asr && t.asr < t.maghrib && t.maghrib < t.isha)
+        assertEquals(t.fajr - 10 * 60000L, t.imsak)
+    }
+
+    @Test
+    fun makkah_masuk_akal() {
+        // Makkah, 1 Maret 2025 (1 Ramadhan 1446, Ummul Qura resmi):
+        // Subuh 05:25, Dzuhur 12:33, Maghrib 18:25, Isya 19:55 (= Maghrib + 90 menit).
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val t = PrayerCalculator.compute(
+            millisAt(tz, 2025, 3, 1), 21.4225, 39.8262, tz,
+            CalculationMethod.MAKKAH, Madhab.SHAFII, ikhtiyatMinutes = 0
+        )
+        println("Makkah 2025-03-01 UmmulQura: Fajr=${fmt(t.fajr, tz)} Dhuhr=${fmt(t.dhuhr, tz)} Maghrib=${fmt(t.maghrib, tz)} Isha=${fmt(t.isha, tz)}")
+        assertWithin(fmt(t.fajr, tz), "05:25", 2)
+        assertWithin(fmt(t.dhuhr, tz), "12:33", 2)
+        assertWithin(fmt(t.maghrib, tz), "18:25", 2)
+        assertWithin(fmt(t.isha, tz), "19:55", 2)
+        assertTrue(t.isha - t.maghrib in 89 * 60000L..91 * 60000L)
+    }
+
+    @Test
+    fun urutan_waktu_selalu_naik() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        for (day in 1..28 step 7) {
+            val t = PrayerCalculator.compute(
+                millisAt(tz, 2025, 6, day), -7.7956, 110.3695, tz,
+                CalculationMethod.MWL, Madhab.SHAFII, ikhtiyatMinutes = 0
+            )
+            assertTrue(
+                "Yogyakarta Juni day=$day urutan salah: ${t}",
+                t.fajr < t.sunrise && t.sunrise < t.dhuhr && t.dhuhr < t.asr && t.asr < t.maghrib && t.maghrib < t.isha
+            )
+        }
+    }
+
+    @Test
+    fun hijriTabular_dikenal() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        // 1 Ramadhan 1445 tabular ≈ 11–12 Maret 2024; 1 Muharram 1447 tabular ≈ 26 Juni 2025.
+        val ramadan = IslamicCalendar.fromGregorian(millisAt(tz, 2024, 3, 12), tz)
+        println("2024-03-12 -> $ramadan")
+        assertEquals(9, ramadan.month)
+        assertTrue(ramadan.day in 1..2)
+        // Kalender tabular: 1 Muharram 1447 jatuh 27 Juni 2025 (penetapan resmi
+        // berbasis hisab hakiki/rukyat dapat berbeda 1 hari — 26 Juni 2025).
+        val muharram = IslamicCalendar.fromGregorian(millisAt(tz, 2025, 6, 27), tz)
+        println("2025-06-27 -> $muharram")
+        assertEquals(1, muharram.month)
+        assertEquals(1447, muharram.year)
+    }
+
+    @Test
+    fun kiblat_jakarta() {
+        // Dari Jakarta kiblat ≈ 295° (barat laut).
+        val b = Qibla.bearingDegrees(-6.2088, 106.8456)
+        println("Kiblat Jakarta = $b")
+        assertTrue(b in 290.0..300.0)
+    }
+
+    @Test
+    fun lintang_tinggi_tidak_crash_dan_urutan() {
+        val tz = TimeZone.getTimeZone("Europe/London")
+        val t = PrayerCalculator.compute(
+            millisAt(tz, 2025, 6, 21), 51.5074, -0.1278, tz,
+            CalculationMethod.MWL, Madhab.SHAFII, ikhtiyatMinutes = 0
+        )
+        println("London Juni: Fajr=${fmt(t.fajr, TimeZone.getTimeZone("UTC"))} ...")
+        // Cukup memastikan tidak NaN/kacau pada kasus ekstrem musim panas lintang tinggi.
+        assertTrue(t.fajr < t.dhuhr && t.dhuhr < t.isha)
+    }
+}

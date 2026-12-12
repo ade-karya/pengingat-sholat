@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crescent -->
+    <path
+        android:fillColor="#C9A227"
+        android:pathData="M74,22 C62,27 54,38 54,52 C54,68 66,81 82,86 C70,90 56,86 47,76 C36,64 36,46 46,33 C52,25 62,20 74,22 Z" />
+    <!-- Mosque silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,84 L22,62 L30,62 L30,54 L38,54 L38,62 L70,62 L70,54 L78,54 L78,62 L86,62 L86,84 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,36 L60,50 L48,50 Z" />
+    <path
+        android:fillColor="#0B5D3B"
+        android:pathData="M50,84 L50,72 C50,67 58,67 58,72 L58,84 Z" />
+</vector>

@@ -1,0 +1,119 @@
+package id.attauhid.sholatku.data
+
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class HijriDate(val year: Int, val month: Int, val day: Int) {
+    val monthName: String get() = MONTH_NAMES.getOrElse(month) { "?" }
+    override fun toString(): String = "$day $monthName $year H"
+
+    companion object {
+        val MONTH_NAMES = arrayOf(
+            "", "Muharram", "Safar", "Rabi'ulawal", "Rabi'ulakhir", "Jumadilawal",
+            "Jumadilakhir", "Rajab", "Sya'ban", "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
+        )
+    }
+}
+
+/**
+ * Kalender Hijriah tabular (aritmetika, siklus 30 tahun). Tanggal ini adalah
+ * perkiraan hisab tabular — penetapan awal bulan (terutama Ramadhan, Syawal,
+ * Dzulhijjah) tetap mengikuti keputusan pemerintah/otoritas setempat
+ * berdasarkan observasi hilal (sidang isbat).
+ *
+ * Dipakai aplikasi hanya untuk: label tanggal Hijriah & penanda bulan Ramadhan
+ * (waktu Tarawih dan interval Isya Ummul Qura).
+ */
+object IslamicCalendar {
+    private val LEAP_YEARS_IN_CYCLE = setOf(2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29)
+    private const val EPOCH_JDN = 1948440L // 1 Muharram 1 H
+
+    fun fromGregorian(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): HijriDate {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = millis }
+        val jdn = gregorianToJdn(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+        return fromJdn(jdn)
+    }
+
+    fun fromGregorian(cal: Calendar): HijriDate {
+        val jdn = gregorianToJdn(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+        return fromJdn(jdn)
+    }
+
+    fun isRamadan(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): Boolean =
+        fromGregorian(millis, timeZone).month == 9
+
+    /** Julian Day Number untuk tanggal Gregorian (Fliegel-Van Flandern). */
+    internal fun gregorianToJdn(year: Int, month: Int, day: Int): Long {
+        val a = (14 - month) / 12
+        val y = year + 4800 - a
+        val m = month + 12 * a - 3
+        return (day + (153L * m + 2) / 5 + 365L * y + y / 4 - y / 100 + y / 400 - 32045).toLong()
+    }
+
+    private fun daysBeforeYear(year: Int): Long {
+        // year 1-indexed
+        val elapsed = (year - 1).toLong()
+        val cycles = elapsed / 30
+        val rem = (elapsed % 30).toInt()
+        var days = cycles * 10631L
+        for (y in 1..rem) {
+            days += if (LEAP_YEARS_IN_CYCLE.contains(y)) 355L else 354L
+        }
+        return days
+    }
+
+    private fun isLeapYear(year: Int): Boolean {
+        val pos = ((year - 1) % 30) + 1
+        return LEAP_YEARS_IN_CYCLE.contains(pos)
+    }
+
+    private fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        1, 3, 5, 7, 9, 11 -> 30
+        2, 4, 6, 8, 10 -> 29
+        12 -> if (isLeapYear(year)) 30 else 29
+        else -> 29
+    }
+
+    internal fun fromJdn(jdn: Long): HijriDate {
+        var days = jdn - EPOCH_JDN // 0 = 1 Muharram 1 H
+        var year = (days * 30 / 10631).toInt() + 1
+        // Koreksi perkiraan tahun
+        while (days < daysBeforeYear(year)) year--
+        while (days >= daysBeforeYear(year + 1)) year++
+        days -= daysBeforeYear(year)
+        var month = 1
+        while (true) {
+            val dim = daysInMonth(year, month)
+            if (days < dim) break
+            days -= dim
+            month++
+        }
+        return HijriDate(year, month, (days + 1).toInt())
+    }
+}
+
+/** Arah kiblat (sudut awal dari lokasi ke Ka'bah, derajat dari utara searah jarum jam). */
+object Qibla {
+    const val KAABA_LAT = 21.422487
+    const val KAABA_LNG = 39.826206
+
+    fun bearingDegrees(latitude: Double, longitude: Double): Double {
+        val lat1 = Math.toRadians(latitude)
+        val lat2 = Math.toRadians(KAABA_LAT)
+        val dLng = Math.toRadians(KAABA_LNG - longitude)
+        val y = sin(dLng) * cos(lat2)
+        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
+        val bearing = Math.toDegrees(kotlin.math.atan2(y, x))
+        return (bearing + 360.0) % 360.0
+    }
+}

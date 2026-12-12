@@ -1,0 +1,154 @@
+package id.attauhid.sholatku.data
+
+import java.util.Calendar
+
+enum class ReminderKind { WAJIB, SUNNAH, PRE_WAJIB }
+
+data class Reminder(
+    val id: String,
+    val title: String,
+    val body: String,
+    val triggerMillis: Long,
+    val kind: ReminderKind,
+    /** Untuk notifikasi: teks dalil singkat / keutamaan. */
+    val note: String,
+) {
+    /** Request code deterministik agar alarm lama bisa dibatalkan saat pengaturan berubah. */
+    val requestCode: Int get() = kotlin.math.abs((id + "|" + triggerMillis).hashCode().toLong()).toInt() % 1_000_000_000
+}
+
+/**
+ * Membangun daftar pengingat untuk satu tanggal (menurut zona waktu lokasi).
+ * [forceIncludeAll] dipakai scheduler untuk membatalkan semua alarm yang mungkin
+ * pernah dijadwalkan, apa pun toggle saat ini.
+ */
+object ScheduleBuilder {
+
+    fun dayStartMillis(millis: Long, store: SettingsStore): Long {
+        val cal = Calendar.getInstance(store.timeZone).apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
+    }
+
+    fun buildForDay(
+        store: SettingsStore,
+        dayMillis: Long,
+        forceIncludeAll: Boolean = false,
+    ): List<Reminder> {
+        val tz = store.timeZone
+        val start = dayStartMillis(dayMillis, store)
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = start }
+        val isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        val times = store.prayerTimesFor(start)
+        val hijri = IslamicCalendar.fromGregorian(start, tz)
+        val isRamadan = hijri.month == 9
+        val out = mutableListOf<Reminder>()
+
+        fun wajibEnabled(kind: PrayerKind) = forceIncludeAll || store.isWajibEnabled(kind)
+        fun sunnahEnabled(id: String) = forceIncludeAll || store.isSunnahEnabled(id)
+        fun dayKey() = (start / 86400000L).toString()
+
+        fun add(id: String, title: String, body: String, at: Long, kind: ReminderKind, note: String) {
+            out += Reminder("${id}_${dayKey()}", title, body, at, kind, note)
+        }
+
+        // ---------- Wajib ----------
+        val wajibNotes = mapOf(
+            PrayerKind.FAJR to "QS. An-Nisa' [4]: 103 — shalat ditentukan waktunya. 2 rakaat.",
+            PrayerKind.DHUHR to if (isFriday) "QS. An-Nisa' [4]: 103 — Jumat 2 rakaat menggantikan Dzuhur." else "QS. An-Nisa' [4]: 103 — 4 rakaat.",
+            PrayerKind.ASR to "QS. Al-Baqarah [2]: 238 — peliharalah shalat wustha. 4 rakaat.",
+            PrayerKind.MAGHRIB to "QS. Hud [11]: 114 — permulaan malam. 3 rakaat.",
+            PrayerKind.ISHA to "QS. Al-Isra' [17]: 78 — hingga gelap malam. 4 rakaat.",
+        )
+        val wajibList: List<Pair<PrayerKind, Long>> = listOf(
+            PrayerKind.FAJR to times.fajr,
+            PrayerKind.DHUHR to times.dhuhr,
+            PrayerKind.ASR to times.asr,
+            PrayerKind.MAGHRIB to times.maghrib,
+            PrayerKind.ISHA to times.isha,
+        )
+        for ((kind, at) in wajibList) {
+            if (!wajibEnabled(kind)) continue
+            val title = if (kind == PrayerKind.DHUHR && isFriday) "Waktu Shalat Jumat" else "Waktu Shalat ${kind.label}"
+            val body = if (kind == PrayerKind.DHUHR && isFriday) "2 rakaat wajib — dengarkan khutbah dengan khusyuk."
+                else "${kind.rakaat} rakaat wajib."
+            add("wajib_${kind.name.lowercase()}", title, body, at, ReminderKind.WAJIB, wajibNotes[kind] ?: "")
+            if (!forceIncludeAll && store.preReminderMinutes > 0) {
+                add(
+                    "pre_${kind.name.lowercase()}", "Persiapan Shalat ${if (kind == PrayerKind.DHUHR && isFriday) "Jumat" else kind.label}",
+                    "±${store.preReminderMinutes} menit lagi masuk waktu shalat.",
+                    at - store.preReminderMinutes * 60000L, ReminderKind.PRE_WAJIB,
+                    "Bersiaplah — berwudhu dan menuju tempat shalat."
+                )
+            }
+        }
+
+        // ---------- Sunnah Rawatib ----------
+        fun sunnah(info: SunnahInfo.Info, at: Long) {
+            add("sunnah_${info.id}", info.title, "${info.rakaatText} • ${info.hukum}", at, ReminderKind.SUNNAH, info.dalilTitle)
+        }
+
+        if (sunnahEnabled("qabliyah_subuh")) {
+            sunnah(SunnahInfo.qabliyahSubuh, times.fajr - 15 * 60000L)
+        }
+        if (!isFriday) {
+            if (sunnahEnabled("qabliyah_dhuhr")) sunnah(SunnahInfo.qabliyahDhuhr, times.dhuhr - 10 * 60000L)
+            if (sunnahEnabled("badiyah_dhuhr")) sunnah(SunnahInfo.baDiyahDhuhr, times.dhuhr + 5 * 60000L)
+        } else {
+            if (sunnahEnabled("badiyah_jumat")) sunnah(SunnahInfo.baDiyahJumat, times.dhuhr + 5 * 60000L)
+        }
+        if (sunnahEnabled("qabliyah_ashar")) sunnah(SunnahInfo.qabliyahAshar, times.asr - 10 * 60000L)
+        if (sunnahEnabled("qabliyah_maghrib")) sunnah(SunnahInfo.qabliyahMaghrib, times.maghrib - 5 * 60000L)
+        if (sunnahEnabled("badiyah_maghrib")) sunnah(SunnahInfo.baDiyahMaghrib, times.maghrib + 5 * 60000L)
+        if (sunnahEnabled("badiyah_isya")) sunnah(SunnahInfo.baDiyahIsya, times.isha + 5 * 60000L)
+
+        // ---------- Dhuha ----------
+        if (sunnahEnabled("dhuha")) {
+            sunnah(SunnahInfo.dhuha, times.sunrise + 20 * 60000L)
+        }
+
+        // ---------- Witir (setelah Isya) ----------
+        if (sunnahEnabled("witir")) {
+            sunnah(SunnahInfo.witir, times.isha + 60 * 60000L)
+        }
+
+        // ---------- Tarawih (Ramadhan) ----------
+        if (isRamadan && sunnahEnabled("tarawih")) {
+            sunnah(SunnahInfo.tarawih, times.isha + 15 * 60000L)
+        }
+
+        // ---------- Tahajjud (jam tetap pilihan pengguna pada dini hari ini) ----------
+        if (sunnahEnabled("tahajjud")) {
+            val parts = store.tahajjudTime.split(":")
+            val h = parts.getOrNull(0)?.toIntOrNull() ?: 3
+            val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val c = Calendar.getInstance(tz).apply {
+                timeInMillis = start
+                set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val at = c.timeInMillis
+            // Hanya bila masih masuk jendela malam: sesudah Maghrib kemarin & sebelum Subuh hari ini.
+            val yesterdayTimes = store.prayerTimesFor(start - 86400000L)
+            if (at > yesterdayTimes.maghrib + 3600000L && at < times.fajr - 5 * 60000L) {
+                sunnah(SunnahInfo.tahajjud, at)
+            }
+        }
+
+        return out.sortedBy { it.triggerMillis }
+    }
+
+    /** Mulai sepertiga malam terakhir untuk malam yang berakhir pada Subuh di tanggal [dayMillis]. */
+    fun lastThirdStartFor(store: SettingsStore, dayMillis: Long): Long {
+        val start = dayStartMillis(dayMillis, store)
+        val yesterday = store.prayerTimesFor(start - 86400000L)
+        val today = store.prayerTimesFor(start)
+        return PrayerCalculator.lastThirdOfNightStart(yesterday, today.fajr)
+    }
+
+    fun nextReminder(reminders: List<Reminder>, now: Long): Reminder? =
+        reminders.firstOrNull { it.triggerMillis > now }
+}

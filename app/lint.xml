@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Kedua pemeriksaan di bawah hanya memberi tahu bahwa tersedia versi dependensi
+  yang lebih baru. Versi yang dipakai project ini dipin secara sengaja ke seri
+  stabil yang sudah teruji bersama (AGP 8.7.3 + Gradle 8.9 + Kotlin 2.0.20 +
+  Compose BOM 2024.10.01) agar build rilis reprodusibel; peningkatan versi
+  dilakukan sadar-risiko pada rilis tersendiri, bukan sebagai "warning" harian.
+  Semua pemeriksaan lint lain tetap aktif pada level bawaannya.
+-->
+<lint>
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+</lint>
