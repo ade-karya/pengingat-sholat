@@ -56,7 +56,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.widget_prayer).apply {
                 setTextViewText(R.id.widget_next_name, label)
-                setTextViewText(R.id.widget_next_time, "${timeFmt.format(next.second)} • ${dateFmt.format(now)}")
+                setTextViewText(R.id.widget_next_time, "${timeFmt.format(next.second)} • ${dateFmt.format(next.second)}")
                 setTextViewText(R.id.widget_countdown, countdown)
                 val open = PendingIntent.getActivity(
                     context, widgetId,

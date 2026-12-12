@@ -7,27 +7,79 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.attauhid.sholatku.data.*
-import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Composable
 fun SettingsScreen(
@@ -41,50 +93,63 @@ fun SettingsScreen(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Pengaturan", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            ScreenHeader(
+                eyebrow = "Preferensi",
+                title = "Pengaturan",
+                subtitle = "Sesuaikan lokasi, metode hisab, dan pengingat. Semua data tersimpan di perangkat Anda.",
+            )
         }
 
         item {
-            SectionCard("Lokasi & Jadwal") {
+            SectionCard("Lokasi & Jadwal", icon = Icons.Filled.LocationOn) {
                 SettingRow(
                     title = "Kota / Lokasi",
                     value = "${store.cityName} (${"%.4f".format(store.latitude)}, ${"%.4f".format(store.longitude)}) • ${store.timeZoneId.replace('_', ' ')}",
                     onClick = { showCityDialog = true }
                 )
-                Button(onClick = onGpsClick, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onGpsClick, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.MyLocation, "GPS")
                     Spacer(Modifier.width(8.dp))
                     Text("Gunakan lokasi GPS saya")
                 }
                 if (gpsMessage != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(gpsMessage, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    InfoNote(gpsMessage)
                 }
-                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingRow(
                     title = "Metode perhitungan",
                     value = "${store.method.label} — ${store.method.description}",
                     onClick = { showMethodDialog = true }
                 )
-                Text("Mazhab untuk waktu Ashar:", fontWeight = FontWeight.SemiBold)
+                SubLabel("Mazhab untuk waktu Ashar")
                 Madhab.values().forEach { m ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { store.updateMadhab(m); onChanged() }.padding(vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { store.updateMadhab(m); onChanged() }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(selected = store.madhab == m, onClick = { store.updateMadhab(m); onChanged() })
-                        Column {
-                            Text(m.label, fontWeight = FontWeight.SemiBold)
-                            Text(m.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.padding(start = 2.dp)) {
+                            Text(m.label, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                m.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("Ikhtiyat (menit pengaman sebelum waktu wajib):", fontWeight = FontWeight.SemiBold)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SubLabel("Ikhtiyat (menit pengaman sebelum waktu wajib)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0, 1, 2).forEach { v ->
                         FilterChip(
@@ -94,12 +159,11 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text(
-                    "Kemenag menambahkan ikhtiyat ±2 menit. Jadwal Kemenag resmi juga dapat berbeda 1–2 menit karena ketinggian tempat & pembulatan — bila berbeda, dahulukan jadwal resmi setempat.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                InfoNote(
+                    "Kemenag menambahkan ikhtiyat ±2 menit. Jadwal Kemenag resmi juga dapat berbeda 1–2 menit " +
+                        "karena ketinggian tempat & pembulatan — bila berbeda, dahulukan jadwal resmi setempat."
                 )
-                Spacer(Modifier.height(10.dp))
-                Text("Pengingat awal sebelum waktu wajib:", fontWeight = FontWeight.SemiBold)
+                SubLabel("Pengingat awal sebelum waktu wajib")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0, 5, 10, 15).forEach { v ->
                         FilterChip(
@@ -113,72 +177,79 @@ fun SettingsScreen(
         }
 
         item {
-            SectionCard("Notifikasi") {
-                SwitchRow("Bunyikan suara notifikasi", store.soundEnabled) { v ->
+            SectionCard("Notifikasi", icon = Icons.Filled.NotificationsActive) {
+                SwitchRow("Bunyikan suara notifikasi", null, store.soundEnabled) { v ->
                     store.setSound(v); onChanged()
                 }
-                SwitchRow("Getarkan perangkat", store.vibrateEnabled) { v ->
+                SwitchRow("Getarkan perangkat", null, store.vibrateEnabled) { v ->
                     store.setVibrate(v); onChanged()
                 }
-                Text(
+                InfoNote(
                     "Pastikan mode Jangan Ganggu (DND) tidak memblokir aplikasi, dan baterai tidak dibatasi " +
-                        "secara agresif untuk aplikasi ini (Pengaturan baterai → Tanpa batasan), agar alarm tidak terlambat pada sebagian ponsel.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "secara agresif untuk aplikasi ini (Pengaturan baterai → Tanpa batasan), agar alarm tidak " +
+                        "terlambat pada sebagian ponsel."
                 )
             }
         }
 
         item {
-            SectionCard("Shalat Wajib yang Diingatkan") {
+            SectionCard("Shalat Wajib yang Diingatkan", icon = Icons.Filled.Mosque) {
                 listOf(PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR, PrayerKind.MAGHRIB, PrayerKind.ISHA).forEach { kind ->
                     SwitchRow(
                         title = if (kind == PrayerKind.DHUHR) "Dzuhur (Jumat diganti shalat Jumat)" else kind.label,
                         subtitle = "${kind.rakaat} rakaat • ${kind.arabic}",
-                        checked = store.isWajibEnabled(kind)
+                        checked = store.isWajibEnabled(kind),
+                        icon = wajibIcon(kind),
                     ) { v -> store.setWajibEnabled(kind, v); onChanged() }
                 }
                 Text(
-                    "Pengingat sunnah diatur di tab Sunnah.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "Pengingat sunnah diatur di tab Sunnah. Qabliyah dijadwalkan setelah masuk waktu " +
+                        "(setelah adzan, sebelum shalat fardhu).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         item {
-            SectionCard("Tentang Hisab & Kehati-hatian") {
+            SectionCard("Tentang Hisab & Kehati-hatian", icon = Icons.AutoMirrored.Filled.MenuBook) {
+                SubLabel("Cara hisab")
                 Text(
                     "Aplikasi menghitung waktu matahari (deklinasi & equation of time) untuk koordinat lokasi Anda. " +
                         "Batas Subuh/Isya ditentukan sudut matahari di bawah ufuk sesuai metode yang dipilih " +
                         "(Kemenag: Subuh −20°, Isya −18°). Ini adalah ijtihad hisab para ahli falak — bukan wahyu — " +
                         "sehingga perbedaan 1–3 menit antar lembaga adalah hal yang wajar.",
-                    fontSize = 13.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
-                Spacer(Modifier.height(6.dp))
+                SubLabel("Dasar syar'i")
                 Text(
-                    "Dasar syar'i penentuan waktu: QS. An-Nisa' [4]: 103, QS. Al-Isra' [17]: 78, dan hadits Jibril " +
-                        "(HR. Muslim 612). Jika Anda ragu karena berada di perbatasan waktu, masjid terdekat, atau " +
-                        "perjalanan jauh, ikuti jadwal resmi (Kemenag setempat) dan tanda-tanda alam/adzan yang terdengar.",
-                    fontSize = 13.sp
+                    "QS. An-Nisa' [4]: 103, QS. Al-Isra' [17]: 78, dan hadits Jibril (HR. Muslim 612). Jika Anda ragu " +
+                        "karena berada di perbatasan waktu, masjid terdekat, atau perjalanan jauh, ikuti jadwal resmi " +
+                        "(Kemenag setempat) dan tanda-tanda alam/adzan yang terdengar.",
+                    style = MaterialTheme.typography.bodySmall
                 )
-                Spacer(Modifier.height(6.dp))
+                SubLabel("Kalender Hijriah")
                 Text(
                     "Tanggal Hijriah yang ditampilkan adalah kalender tabular. Awal Ramadhan/Syawal/Dzulhijjah " +
                         "mengikuti keputusan pemerintah melalui sidang isbat (rukyat/hisab), bukan angka tabular aplikasi ini.",
-                    fontSize = 13.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
-                Spacer(Modifier.height(6.dp))
+                SubLabel("Privasi")
                 Text(
-                    "Aplikasi bekerja sepenuhnya offline — tidak ada akun, tidak ada pelacakan lokasi, dan koordinat GPS hanya disimpan di perangkat Anda.",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "Aplikasi bekerja sepenuhnya offline — tidak ada akun, tidak ada pelacakan lokasi, dan koordinat GPS " +
+                        "hanya disimpan di perangkat Anda.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         item {
             Text(
-                "Pengingat Sholat v1.0.0 • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
+                "Pengingat Sholat v1.1.0 • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
                     "Semoga bermanfaat — shalatlah tepat waktu berjamaah. 🤲",
-                fontSize = 12.sp, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -196,30 +267,51 @@ fun SettingsScreen(
                         value = q, onValueChange = { q = it },
                         label = { Text("Cari kota…") },
                         leadingIcon = { Icon(Icons.Filled.Search, "Cari") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     val filtered = Cities.all.filter {
                         q.isBlank() || it.name.contains(q, true) || it.province.contains(q, true)
                     }
+                    if (filtered.isEmpty()) {
+                        Text(
+                            "Kota tidak ditemukan. Gunakan GPS atau cari nama lain.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    }
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(filtered) { city ->
+                        itemsIndexed(filtered) { index, city ->
                             Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    store.setCity(city); showCityDialog = false; onChanged()
-                                }.padding(vertical = 10.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        store.setCity(city); showCityDialog = false; onChanged()
+                                    }
+                                    .padding(vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(city.name, fontWeight = FontWeight.SemiBold)
+                                    Text(city.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         "${city.province} • ${city.timeZoneId.replace('_', ' ')} • ${"%.2f".format(city.latitude)}, ${"%.2f".format(city.longitude)}",
-                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 if (city.name == store.cityName && !store.isGps) {
-                                    Icon(Icons.Filled.Check, "Terpilih", tint = DeepGreen)
+                                    Icon(Icons.Filled.Check, "Terpilih", tint = MaterialTheme.colorScheme.primary)
                                 }
+                            }
+                            if (index != filtered.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    thickness = 0.5.dp
+                                )
                             }
                         }
                     }
@@ -237,14 +329,26 @@ fun SettingsScreen(
                 Column {
                     CalculationMethod.values().forEach { m ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { store.updateMethod(m); showMethodDialog = false; onChanged() }
-                                .padding(vertical = 8.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    store.updateMethod(m); showMethodDialog = false; onChanged()
+                                }
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = store.method == m, onClick = { store.updateMethod(m); showMethodDialog = false; onChanged() })
-                            Column {
-                                Text(m.label, fontWeight = FontWeight.SemiBold)
-                                Text(m.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            RadioButton(
+                                selected = store.method == m,
+                                onClick = { store.updateMethod(m); showMethodDialog = false; onChanged() }
+                            )
+                            Column(Modifier.padding(start = 2.dp)) {
+                                Text(m.label, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    m.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -256,12 +360,34 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DeepGreen)
-            Spacer(Modifier.height(10.dp))
-            content()
+private fun SubLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+private fun InfoNote(text: String) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -269,30 +395,67 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 @Composable
 private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        Icon(Icons.Filled.ChevronRight, "Pilih")
+        Icon(Icons.Filled.ChevronRight, "Pilih", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
-    SwitchRow(title, null, checked, onChange)
-
-@Composable
-private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    icon: ImageVector? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            IconMedallion(
+                icon,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 34.dp,
+            )
+            Spacer(Modifier.width(10.dp))
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+private fun wajibIcon(kind: PrayerKind): ImageVector = when (kind) {
+    PrayerKind.FAJR -> Icons.Filled.WbTwilight
+    PrayerKind.DHUHR -> Icons.Filled.WbSunny
+    PrayerKind.ASR -> Icons.Filled.LightMode
+    PrayerKind.MAGHRIB -> Icons.Filled.WbTwilight
+    PrayerKind.ISHA -> Icons.Filled.NightsStay
+    else -> Icons.Filled.Mosque
 }
 
 // ---------------- Kiblat ----------------
@@ -332,81 +495,209 @@ fun QiblaScreen(store: SettingsStore) {
     }
 
     val bearing = remember(store.latitude, store.longitude) { Qibla.bearingDegrees(store.latitude, store.longitude) }
-    val distanceKm = remember(store.latitude, store.longitude) { haversineKm(store.latitude, store.longitude, Qibla.KAABA_LAT, Qibla.KAABA_LNG) }
-    val relative = azimuth?.let { ((bearing - it + 360) % 360).toDouble() }
+    val distanceKm = remember(store.latitude, store.longitude) {
+        haversineKm(store.latitude, store.longitude, Qibla.KAABA_LAT, Qibla.KAABA_LNG)
+    }
+    val az = azimuth
+    val relative = az?.let { ((bearing - it + 360) % 360).toDouble() }
+
+    val dialContainer = MaterialTheme.colorScheme.primaryContainer
+    val dialInk = MaterialTheme.colorScheme.onPrimaryContainer
+    val accent = MaterialTheme.colorScheme.primary
+    val scrollState = rememberScrollState()
 
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Arah Kiblat", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(
-            "Dari ${store.cityName} ke Ka'bah (Makkah): ${"%.1f".format(bearing)}° dari utara " +
+        ScreenHeader(
+            eyebrow = "Arah Kiblat",
+            title = "Kompas Kiblat",
+            subtitle = "Dari ${store.cityName} ke Ka'bah (Makkah): ${"%.1f".format(bearing)}° dari utara " +
                 "sejauh ±${"%,.0f".format(distanceKm).replace(',', '.')} km.",
-            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val cx = size.width / 2f; val cy = size.height / 2f
-                val radius = min(size.width, size.height) / 2f - 8f
-                drawCircle(color = Color(0xFFE3F2E9), radius = radius, center = Offset(cx, cy))
-                // Tanda mata angin ikut berputar melawan arah hadap perangkat (azimuth),
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val radius = min(size.width, size.height) / 2f - 10f
+
+                drawCircle(color = dialContainer, radius = radius, center = Offset(cx, cy))
+                drawCircle(
+                    color = accent.copy(alpha = 0.22f),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 3f),
+                )
+
+                // Tanda derajat setiap 5°; garis panjang tiap 90°.
+                for (i in 0 until 72) {
+                    val angleRad = Math.toRadians(i * 5.0 - 90.0)
+                    val long = i % 18 == 0
+                    val outer = radius - 7f
+                    val inner = radius - if (long) 21f else 13f
+                    drawLine(
+                        color = accent.copy(alpha = if (long) 0.65f else 0.22f),
+                        start = Offset(
+                            cx + cos(angleRad).toFloat() * outer,
+                            cy + sin(angleRad).toFloat() * outer,
+                        ),
+                        end = Offset(
+                            cx + cos(angleRad).toFloat() * inner,
+                            cy + sin(angleRad).toFloat() * inner,
+                        ),
+                        strokeWidth = if (long) 4f else 2f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                // Huruf mata angin ikut berputar melawan arah hadap perangkat (azimuth),
                 // sehingga "U" selalu menunjukkan utara sebenarnya pada dial.
-                val azRad = Math.toRadians((azimuth ?: 0f).toDouble())
+                val azRad = Math.toRadians((az ?: 0f).toDouble())
                 val labels = listOf("U", "T", "S", "B")
                 labels.forEach { label ->
                     val angleRad = (when (label) {
                         "U" -> -PI / 2; "T" -> 0.0; "S" -> PI / 2; else -> PI
                     }) - azRad
-                    val lx = cx + (radius - 22f) * cos(angleRad).toFloat()
-                    val ly = cy + (radius - 22f) * sin(angleRad).toFloat()
+                    val lx = cx + (radius - 38f) * cos(angleRad).toFloat()
+                    val ly = cy + (radius - 38f) * sin(angleRad).toFloat()
                     drawContext.canvas.nativeCanvas.apply {
                         val paint = android.graphics.Paint().apply {
-                            color = android.graphics.Color.rgb(27, 94, 58)
-                            textSize = 44f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER
-                            typeface = android.graphics.Typeface.DEFAULT_BOLD
+                            color = dialInk.toArgb()
+                            textSize = 42f
+                            isAntiAlias = true
+                            textAlign = android.graphics.Paint.Align.CENTER
+                            typeface = android.graphics.Typeface.SERIF
                         }
-                        drawText(label, lx, ly + 15f, paint)
+                        drawText(label, lx, ly + 14f, paint)
                     }
                 }
-                // Panah kiblat relatif terhadap arah hadap perangkat
+
+                // Panah kiblat relatif terhadap arah hadap perangkat.
                 val rot = relative ?: bearing
                 rotate(rot.toFloat(), pivot = Offset(cx, cy)) {
-                    // Panah ke atas (Utara)
-                    drawLine(DeepGreen, Offset(cx, cy), Offset(cx, cy - radius + 36f), strokeWidth = 10f)
-                    val tip = Offset(cx, cy - radius + 28f)
-                    drawLine(DeepGreen, tip, Offset(cx - 20f, cy - radius + 58f), strokeWidth = 10f)
-                    drawLine(DeepGreen, tip, Offset(cx + 20f, cy - radius + 58f), strokeWidth = 10f)
+                    drawLine(
+                        accent,
+                        Offset(cx, cy),
+                        Offset(cx, cy - radius + 62f),
+                        strokeWidth = 10f,
+                        cap = StrokeCap.Round,
+                    )
+                    val tip = Offset(cx, cy - radius + 48f)
+                    drawLine(
+                        accent,
+                        tip,
+                        Offset(cx - 17f, cy - radius + 76f),
+                        strokeWidth = 10f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        accent,
+                        tip,
+                        Offset(cx + 17f, cy - radius + 76f),
+                        strokeWidth = 10f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(Gold, 9f, tip)
                 }
-                drawCircle(Gold, 14f, Offset(cx, cy))
+                drawCircle(accent, 13f, Offset(cx, cy))
+                drawCircle(dialContainer, 5f, Offset(cx, cy))
             }
         }
 
         if (relative != null) {
             val diff = if (relative > 180) relative - 360 else relative
+            val aligned = kotlin.math.abs(diff) <= 5
             val instruction = when {
-                kotlin.math.abs(diff) <= 5 -> "Tepat menghadap kiblat. Allahu akbar."
+                aligned -> "Tepat menghadap kiblat. Allahu akbar."
                 diff > 0 -> "Putar perangkat ${"%.0f".format(diff)}° ke kanan."
                 else -> "Putar perangkat ${"%.0f".format(-diff)}° ke kiri."
             }
-            Text(instruction, fontWeight = FontWeight.Bold, color = DeepGreen, fontSize = 17.sp, textAlign = TextAlign.Center)
-            Text(
-                "Arah hadap perangkat saat ini: ${"%.0f".format(azimuth!!)}° dari utara",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (aligned) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconMedallion(
+                        Icons.Filled.Explore,
+                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        tint = if (aligned) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 38.dp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            instruction,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (aligned) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Arah hadap perangkat saat ini: ${"%.0f".format(az!!)}° dari utara",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (aligned) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         } else {
-            Text(
-                "Kompas tidak tersedia / belum ada data sensor. Pegang ponsel mendatar dan jauhkan dari magnet, " +
-                    "lalu arah kiblat dari lokasi Anda adalah ${"%.1f".format(bearing)}° dari utara (sejarum jam dari Utara).",
-                textAlign = TextAlign.Center, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconMedallion(
+                        Icons.Filled.Explore,
+                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 38.dp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Kompas belum aktif. Pegang ponsel mendatar dan jauhkan dari magnet, lalu arahkan " +
+                            "ke ${"%.1f".format(bearing)}° dari utara.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard(
+                label = "Arah kiblat",
+                value = "${"%.1f".format(bearing)}°",
+                icon = Icons.Filled.Explore,
+                modifier = Modifier.weight(1f),
+            )
+            StatCard(
+                label = "Jarak ke Ka'bah",
+                value = "±${"%,.0f".format(distanceKm).replace(',', '.')} km",
+                icon = Icons.Filled.LocationOn,
+                modifier = Modifier.weight(1f),
             )
         }
+
         Text(
             "Kalibrasi kompas dengan gerakan angka 8 bila arah tampak meleset. Kiblat dihitung sebagai " +
                 "sudut awal great-circle ke Ka'bah (21,4225° U, 39,8262° T) — metode standar penentuan arah kiblat.",
-            fontSize = 12.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

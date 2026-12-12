@@ -159,7 +159,7 @@ object DalilData {
             "“Dua rakaat (sunnah) sebelum Subuh lebih baik daripada dunia dan seisinya.” ‘Aisyah radhiyallahu ‘anha berkata, Nabi ﷺ tidak pernah meninggalkan keduanya.",
             "HR. Muslim no. 724",
             "Sahih",
-            "Disebut juga sunnah Fajar / qabliyah Subuh. Aplikasi mengingatkan 15 menit sebelum Subuh agar sempat dikerjakan."
+            "Disebut juga sunnah Fajar / qabliyah Subuh. Aplikasi mengingatkan 5 menit setelah masuk waktu Subuh — setelah adzan, sebelum shalat fardhu — agar sunnah Fajar tidak terlewat."
         ),
         Dalil(
             "Empat rakaat sebelum Dzuhur dan dua sesudahnya",
@@ -306,12 +306,12 @@ object SunnahInfo {
 
     val qabliyahSubuh = Info(
         "qabliyah_subuh", "Qabliyah Subuh (Sunnah Fajar)", "سُنَّةُ الْفَجْرِ", "2 rakaat, 1× salam",
-        "Mu'akkad — sangat ditekankan", "15 menit sebelum Subuh (pengingat aplikasi)",
+        "Mu'akkad — sangat ditekankan", "Setelah masuk waktu Subuh (pengingat 5 menit setelah adzan)",
         "Lebih baik dari dunia dan seisinya (HR. Muslim 724).", "Dua rakaat sebelum Subuh"
     )
     val qabliyahDhuhr = Info(
         "qabliyah_dhuhr", "Qabliyah Dzuhur", "رَاتِبَةُ الظُّهْرِ الْقَبْلِيَّةُ", "4 rakaat, 2× salam",
-        "Mu'akkad (bagian dari 12 rakaat)", "Sebelum Dzuhur — aplikasi mengingatkan 10 menit sebelumnya",
+        "Mu'akkad (bagian dari 12 rakaat)", "Setelah masuk waktu Dzuhur (pengingat 5 menit setelah adzan)",
         "Sebahagian dari 12 rakaat yang dijanjikan rumah di surga (HR. Muslim 728).", "Empat rakaat sebelum Dzuhur"
     )
     val baDiyahDhuhr = Info(
@@ -321,12 +321,12 @@ object SunnahInfo {
     )
     val qabliyahAshar = Info(
         "qabliyah_ashar", "Qabliyah Ashar", "رَاتِبَةُ الْعَصْرِ الْقَبْلِيَّةُ", "4 rakaat, 2× salam",
-        "Ghairu mu'akkad — dianjurkan", "Sebelum Ashar — aplikasi mengingatkan 10 menit sebelumnya",
+        "Ghairu mu'akkad — dianjurkan", "Setelah masuk waktu Ashar (pengingat 5 menit setelah adzan)",
         "“Allah merahmati orang yang shalat 4 rakaat sebelum Ashar.” (HR. Abu Dawud 1271, Tirmidzi 430)", "Empat rakaat sebelum Ashar"
     )
     val qabliyahMaghrib = Info(
         "qabliyah_maghrib", "Qabliyah Maghrib", "رَاتِبَةُ الْمَغْرِبِ الْقَبْلِيَّةُ", "2 rakaat, 1× salam",
-        "Ghairu mu'akkad — dianjurkan", "Antara adzan dan iqamah Maghrib (sangat singkat)",
+        "Ghairu mu'akkad — dianjurkan", "Setelah masuk waktu Maghrib (pengingat 2 menit setelah adzan; jeda iqamah singkat)",
         "“Shalatlah 2 rakaat sebelum Maghrib.” (HR. Bukhari 1183)", "Dua rakaat sebelum Maghrib"
     )
     val baDiyahMaghrib = Info(

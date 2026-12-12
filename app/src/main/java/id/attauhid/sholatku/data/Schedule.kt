@@ -4,6 +4,25 @@ import java.util.Calendar
 
 enum class ReminderKind { WAJIB, SUNNAH, PRE_WAJIB }
 
+/**
+ * Waktu pengingat shalat rawatib qabliyah.
+ *
+ * Qabliyah (rawatib sebelum) baru boleh — dan baru masuk waktunya — setelah
+ * waktu shalat wajibnya tiba, yaitu setelah adzan dan sebelum shalat fardhu.
+ * Karena itu pengingat dijadwalkan beberapa menit SETELAH masuk waktu wajib,
+ * bukan sebelum waktu masuk. Jeda Maghrib dibuat lebih singkat karena jendela
+ * antara adzan dan iqamah Maghrib memang pendek.
+ */
+object QabliyahTiming {
+    const val DEFAULT_MINUTES_AFTER = 5
+    const val MAGHRIB_MINUTES_AFTER = 2
+
+    fun triggerMillis(prayerAt: Long, kind: PrayerKind): Long {
+        val minutes = if (kind == PrayerKind.MAGHRIB) MAGHRIB_MINUTES_AFTER else DEFAULT_MINUTES_AFTER
+        return prayerAt + minutes * 60_000L
+    }
+}
+
 data class Reminder(
     val id: String,
     val title: String,
@@ -87,21 +106,48 @@ object ScheduleBuilder {
         }
 
         // ---------- Sunnah Rawatib ----------
-        fun sunnah(info: SunnahInfo.Info, at: Long) {
-            add("sunnah_${info.id}", info.title, "${info.rakaatText} • ${info.hukum}", at, ReminderKind.SUNNAH, info.dalilTitle)
+        fun sunnah(info: SunnahInfo.Info, at: Long, afterPrayer: PrayerKind? = null) {
+            val body = if (afterPrayer == null) {
+                "${info.rakaatText} • ${info.hukum}"
+            } else {
+                "${info.rakaatText} • ${info.hukum} • Setelah masuk waktu ${afterPrayer.label}, sebelum shalat fardhu."
+            }
+            add("sunnah_${info.id}", info.title, body, at, ReminderKind.SUNNAH, info.dalilTitle)
         }
 
         if (sunnahEnabled("qabliyah_subuh")) {
-            sunnah(SunnahInfo.qabliyahSubuh, times.fajr - 15 * 60000L)
+            sunnah(
+                SunnahInfo.qabliyahSubuh,
+                QabliyahTiming.triggerMillis(times.fajr, PrayerKind.FAJR),
+                afterPrayer = PrayerKind.FAJR,
+            )
         }
         if (!isFriday) {
-            if (sunnahEnabled("qabliyah_dhuhr")) sunnah(SunnahInfo.qabliyahDhuhr, times.dhuhr - 10 * 60000L)
+            if (sunnahEnabled("qabliyah_dhuhr")) {
+                sunnah(
+                    SunnahInfo.qabliyahDhuhr,
+                    QabliyahTiming.triggerMillis(times.dhuhr, PrayerKind.DHUHR),
+                    afterPrayer = PrayerKind.DHUHR,
+                )
+            }
             if (sunnahEnabled("badiyah_dhuhr")) sunnah(SunnahInfo.baDiyahDhuhr, times.dhuhr + 5 * 60000L)
         } else {
             if (sunnahEnabled("badiyah_jumat")) sunnah(SunnahInfo.baDiyahJumat, times.dhuhr + 5 * 60000L)
         }
-        if (sunnahEnabled("qabliyah_ashar")) sunnah(SunnahInfo.qabliyahAshar, times.asr - 10 * 60000L)
-        if (sunnahEnabled("qabliyah_maghrib")) sunnah(SunnahInfo.qabliyahMaghrib, times.maghrib - 5 * 60000L)
+        if (sunnahEnabled("qabliyah_ashar")) {
+            sunnah(
+                SunnahInfo.qabliyahAshar,
+                QabliyahTiming.triggerMillis(times.asr, PrayerKind.ASR),
+                afterPrayer = PrayerKind.ASR,
+            )
+        }
+        if (sunnahEnabled("qabliyah_maghrib")) {
+            sunnah(
+                SunnahInfo.qabliyahMaghrib,
+                QabliyahTiming.triggerMillis(times.maghrib, PrayerKind.MAGHRIB),
+                afterPrayer = PrayerKind.MAGHRIB,
+            )
+        }
         if (sunnahEnabled("badiyah_maghrib")) sunnah(SunnahInfo.baDiyahMaghrib, times.maghrib + 5 * 60000L)
         if (sunnahEnabled("badiyah_isya")) sunnah(SunnahInfo.baDiyahIsya, times.isha + 5 * 60000L)
 

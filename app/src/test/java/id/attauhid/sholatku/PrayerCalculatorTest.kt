@@ -4,6 +4,8 @@ import id.attauhid.sholatku.data.CalculationMethod
 import id.attauhid.sholatku.data.IslamicCalendar
 import id.attauhid.sholatku.data.Madhab
 import id.attauhid.sholatku.data.PrayerCalculator
+import id.attauhid.sholatku.data.PrayerKind
+import id.attauhid.sholatku.data.QabliyahTiming
 import id.attauhid.sholatku.data.Qibla
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,6 +111,24 @@ class PrayerCalculatorTest {
         val b = Qibla.bearingDegrees(-6.2088, 106.8456)
         println("Kiblat Jakarta = $b")
         assertTrue(b in 290.0..300.0)
+    }
+
+    @Test
+    fun qabliyah_dijadwalkan_setelah_masuk_waktu() {
+        // Qabliyah (rawatib sebelum) baru masuk waktu setelah waktu wajib tiba,
+        // yaitu setelah adzan dan sebelum shalat fardhu — bukan sebelumnya.
+        val base = 1_700_000_000_000L
+        val delays = mapOf(
+            PrayerKind.FAJR to 5,
+            PrayerKind.DHUHR to 5,
+            PrayerKind.ASR to 5,
+            PrayerKind.MAGHRIB to 2,
+        )
+        for ((kind, minutes) in delays) {
+            val at = QabliyahTiming.triggerMillis(base, kind)
+            assertTrue("Qabliyah ${kind.label} harus SETELAH masuk waktu", at > base)
+            assertEquals(minutes * 60_000L, at - base)
+        }
     }
 
     @Test

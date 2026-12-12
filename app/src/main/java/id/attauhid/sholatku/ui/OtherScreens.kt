@@ -1,20 +1,67 @@
 package id.attauhid.sholatku.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.attauhid.sholatku.data.*
@@ -39,138 +86,258 @@ private fun findDalilFor(info: SunnahInfo.Info): Dalil? {
     return byId
 }
 
+private fun sunnahIcon(info: SunnahInfo.Info): ImageVector = when (info.id) {
+    "qabliyah_subuh" -> Icons.Filled.WbTwilight
+    "qabliyah_dhuhr", "badiyah_dhuhr", "dhuha" -> Icons.Filled.WbSunny
+    "qabliyah_ashar" -> Icons.Filled.LightMode
+    "qabliyah_maghrib", "badiyah_maghrib" -> Icons.Filled.WbTwilight
+    "badiyah_isya", "witir", "tarawih" -> Icons.Filled.NightsStay
+    "badiyah_jumat" -> Icons.Filled.Mosque
+    "tahajjud" -> Icons.Filled.Bedtime
+    else -> Icons.Filled.Mosque
+}
+
 @Composable
 fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     var expandedId by remember { mutableStateOf<String?>(null) }
     val now = remember { System.currentTimeMillis() }
     val dayStart = ScheduleBuilder.dayStartMillis(now, store)
-    val times = remember(store.method, store.madhab, store.ikhtiyatMinutes, store.cityName) {
-        store.prayerTimesFor(dayStart)
-    }
-    val nextTodayTomorrow = remember(store.tahajjudTime, store.method, store.madhab) {
+    val trigger = (listOf(
+        store.cityName, store.method, store.madhab, store.ikhtiyatMinutes,
+        store.tahajjudTime, store.latitude, store.longitude
+    ) + SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
+    @Suppress("UNUSED_EXPRESSION") trigger
+
+    val times = remember(trigger, dayStart) { store.prayerTimesFor(dayStart) }
+    val nextTodayTomorrow = remember(trigger, dayStart) {
         (ScheduleBuilder.buildForDay(store, dayStart, forceIncludeAll = true) +
             ScheduleBuilder.buildForDay(store, dayStart + 86400000L, forceIncludeAll = true))
             .filter { it.kind == ReminderKind.SUNNAH }
     }
+    val activeNext = remember(trigger, dayStart) {
+        (ScheduleBuilder.buildForDay(store, dayStart) +
+            ScheduleBuilder.buildForDay(store, dayStart + 86400000L))
+            .firstOrNull { it.kind == ReminderKind.SUNNAH && it.triggerMillis > now }
+    }
+    val enabledCount = SunnahInfo.allScheduled.count { store.isSunnahEnabled(it.id) }
+
     fun nextTimeFor(id: String): String? {
-        // Waktu acuan hari ini untuk kartu (bukan hanya yang aktif)
-        val same = nextTodayTomorrow.firstOrNull { it.id.startsWith("sunnah_${id}_") }
+        // Waktu terdekat yang belum lewat (hari ini, atau besok bila sudah lewat).
+        val same = nextTodayTomorrow.firstOrNull {
+            it.id.startsWith("sunnah_${id}_") && it.triggerMillis > now
+        }
         return same?.let { Formatters.time(it.triggerMillis, store.timeZone) }
     }
+
     val lastThirdStart = ScheduleBuilder.lastThirdStartFor(store, dayStart + 86400000L)
     val hijriToday = IslamicCalendar.fromGregorian(dayStart, store.timeZone)
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Shalat Sunnah & Pengingatnya", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Aktifkan pengingat untuk shalat sunnah yang ingin dirutinkan. " +
-                    "Rawatib mu'akkad adalah yang paling ditekankan Nabi ﷺ (HR. Muslim 728).",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
+            ScreenHeader(
+                eyebrow = "Rawatib & Sunnah",
+                title = "Shalat Sunnah",
+                subtitle = "Aktifkan pengingat shalat sunnah yang ingin dirutinkan. Rawatib mu'akkad adalah yang paling ditekankan Nabi ﷺ (HR. Muslim 728).",
             )
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconMedallion(
+                        Icons.Filled.NotificationsActive,
+                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        size = 40.dp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Pengingat sunnah aktif",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            "$enabledCount dari ${SunnahInfo.allScheduled.size} sunnah",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    if (activeNext != null) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "Berikutnya",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                Formatters.time(activeNext.triggerMillis, store.timeZone),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         items(SunnahInfo.allScheduled, key = { it.id }) { info ->
             val enabled = store.isSunnahEnabled(info.id)
             val expanded = expandedId == info.id
+            val nextTime = nextTimeFor(info.id)
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconMedallion(
+                            sunnahIcon(info),
+                            container = if (enabled) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            tint = if (enabled) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 42.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(info.title, fontWeight = FontWeight.Bold)
-                            Text(info.arabic, color = DeepGreen, fontSize = 13.sp)
-                            Text(info.rakaatText, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    info.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (nextTime != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    TimePill(nextTime)
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                info.arabic,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 15.sp,
+                                lineHeight = 24.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                info.rakaatText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        val nt = nextTimeFor(info.id)
-                        if (nt != null) {
-                            Text(nt, fontWeight = FontWeight.Bold, color = DeepGreen, fontSize = 16.sp)
-                            Spacer(Modifier.width(8.dp))
-                        }
+                        Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = enabled,
-                            onCheckedChange = { v -> store.setSunnahEnabled(info.id, v); onChanged() }
+                            onCheckedChange = { v -> store.setSunnahEnabled(info.id, v); onChanged() },
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
                     Row(
-                        Modifier.fillMaxWidth().clickable { expandedId = if (expanded) null else info.id },
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expandedId = if (expanded) null else info.id }
+                            .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            info.hukum, fontSize = 12.sp,
+                            info.hukum,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
-                        Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Detail")
+                        Icon(
+                            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (expanded) "Tutup detail" else "Buka detail",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    if (expanded) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Waktu: ${info.windowText}", fontSize = 13.sp)
-                        if (info.id == "dhuha") {
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
-                                "Hari ini: Syuruq ${Formatters.time(times.sunrise, store.timeZone)}, " +
-                                    "pengingat Dhuha ${Formatters.time(times.sunrise + 20 * 60000L, store.timeZone)}, " +
-                                    "berhenti ±10 menit sebelum Dzuhur (${Formatters.time(times.dhuhr - 10 * 60000L, store.timeZone)}).",
-                                fontSize = 13.sp
+                                "Waktu",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
                             )
-                        }
-                        if (info.id == "tahajjud") {
-                            Text(
-                                "Sepertiga malam terakhir (menuju Subuh besok) mulai sekitar " +
-                                    "${Formatters.time(lastThirdStart, store.timeZone)}. " +
-                                    "Pengingat mengikuti jam pilihan di bawah — pastikan jam itu berada dalam jendela tersebut.",
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text("Jam pengingat Tahajjud:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            val options = listOf("01:30", "02:00", "02:30", "03:00", "03:30", "04:00")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                options.take(3).forEach { opt ->
-                                    FilterChip(
-                                        selected = store.tahajjudTime == opt,
-                                        onClick = { store.updateTahajjudTime(opt); onChanged() },
-                                        label = { Text(opt) }
-                                    )
+                            Text(info.windowText, style = MaterialTheme.typography.bodyMedium)
+                            if (info.id == "dhuha") {
+                                Text(
+                                    "Hari ini: Syuruq ${Formatters.time(times.sunrise, store.timeZone)}, " +
+                                        "pengingat Dhuha ${Formatters.time(times.sunrise + 20 * 60000L, store.timeZone)}, " +
+                                        "berhenti ±10 menit sebelum Dzuhur (${Formatters.time(times.dhuhr - 10 * 60000L, store.timeZone)}).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (info.id == "tahajjud") {
+                                Text(
+                                    "Sepertiga malam terakhir (menuju Subuh besok) mulai sekitar " +
+                                        "${Formatters.time(lastThirdStart, store.timeZone)}. " +
+                                        "Pengingat mengikuti jam pilihan di bawah — pastikan jam itu berada dalam jendela tersebut.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "Jam pengingat Tahajjud:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                val options = listOf("01:30", "02:00", "02:30", "03:00", "03:30", "04:00")
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    options.chunked(3).forEach { row ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            row.forEach { opt ->
+                                                FilterChip(
+                                                    selected = store.tahajjudTime == opt,
+                                                    onClick = { store.updateTahajjudTime(opt); onChanged() },
+                                                    label = { Text(opt) }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                options.drop(3).forEach { opt ->
-                                    FilterChip(
-                                        selected = store.tahajjudTime == opt,
-                                        onClick = { store.updateTahajjudTime(opt); onChanged() },
-                                        label = { Text(opt) }
-                                    )
-                                }
+                            if (info.id == "tarawih") {
+                                Text(
+                                    if (hijriToday.month == 9)
+                                        "Saat ini Ramadhan (${hijriToday}) — pengingat Tarawih aktif setelah Isya bila diaktifkan."
+                                    else
+                                        "Saat ini ${hijriToday}. Pengingat Tarawih hanya muncul pada bulan Ramadhan " +
+                                            "(tanggal tabular; awal Ramadhan mengikuti sidang isbat pemerintah).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        }
-                        if (info.id == "tarawih") {
-                            Text(
-                                if (hijriToday.month == 9)
-                                    "Saat ini Ramadhan (${hijriToday}) — pengingat Tarawih aktif setelah Isya bila diaktifkan."
-                                else
-                                    "Saat ini ${hijriToday}. Pengingat Tarawih hanya muncul pada bulan Ramadhan " +
-                                        "(tanggal tabular; awal Ramadhan mengikuti sidang isbat pemerintah).",
-                                fontSize = 13.sp
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text("Keutamaan: ${info.virtue}", fontSize = 13.sp)
-                        findDalilFor(info)?.let { d ->
-                            Spacer(Modifier.height(8.dp))
-                            HorizontalDivider()
-                            Spacer(Modifier.height(8.dp))
-                            Text(d.title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(d.arabic, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(), fontSize = 15.sp)
-                            Text("“${d.translation}”", fontSize = 13.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-                            Text("${d.source} • Derajat: ${d.grade}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            QuoteBlock("Keutamaan: ${info.virtue}")
+                            findDalilFor(info)?.let { d ->
+                                DalilBlock(d, showTitle = true)
+                            }
                         }
                     }
                 }
@@ -179,60 +346,103 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("Tidak terjadwal — sesuai kejadian", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Tidak terjadwal — sesuai kejadian",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Shalat-shalat ini dikerjakan saat peristiwa/kebutuhan terjadi, bukan pada jam tertentu, " +
                     "sehingga aplikasi tidak memberi alarm untuknya — cukup pengingat edukasi.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         items(SunnahInfo.unscheduled, key = { it.id }) { info ->
             var expanded by remember(info.id) { mutableStateOf(false) }
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SoftGreen),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                        verticalAlignment = Alignment.CenterVertically
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expanded = !expanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        IconMedallion(
+                            Icons.Filled.AutoAwesome,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            size = 40.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(info.title, fontWeight = FontWeight.Bold)
-                            Text("${info.rakaatText} • ${info.hukum}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(info.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${info.rakaatText} • ${info.hukum}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Detail")
+                        Icon(
+                            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (expanded) "Tutup detail" else "Buka detail",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    if (expanded) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Waktu: ${info.windowText}", fontSize = 13.sp)
-                        Text("Keutamaan: ${info.virtue}", fontSize = 13.sp)
-                        if (info.id == "istikharah") {
-                            Spacer(Modifier.height(8.dp))
-                            Text("Doa Istikharah (HR. Bukhari 6382):", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(
-                                "اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ وَأَسْأَلُكَ مِنْ فَضْلِكَ الْعَظِيمِ فَإِنَّكَ تَقْدِرُ وَلَا أَقْدِرُ وَتَعْلَمُ وَلَا أَعْلَمُ وَأَنْتَ عَلَّامُ الْغُيُوبِ، اللَّهُمَّ إِنْ كُنْتَ تَعْلَمُ أَنَّ هَذَا الْأَمْرَ خَيْرٌ لِي فِي دِينِي وَمَعَاشِي وَعَاقِبَةِ أَمْرِي فَاقْدُرْهُ لِي وَيَسِّرْهُ لِي ثُمَّ بَارِكْ لِي فِيهِ، وَإِنْ كُنْتَ تَعْلَمُ أَنَّ هَذَا الْأَمْرَ شَرٌّ لِي فِي دِينِي وَمَعَاشِي وَعَاقِبَةِ أَمْرِي فَاصْرِفْهُ عَنِّي وَاصْرِفْنِي عَنْهُ وَاقْدُرْ لِيَ الْخَيْرَ حَيْثُ كَانَ ثُمَّ أَرْضِنِي بِهِ",
-                                textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(), fontSize = 15.sp
-                            )
-                            Text(
-                                "“Ya Allah, aku beristikharah kepada-Mu dengan ilmu-Mu dan memohon kekuatan dengan kekuasaan-Mu, dan aku memohon karunia-Mu yang agung. Sesungguhnya Engkau Maha Kuasa dan aku tidak kuasa; Engkau Maha Mengetahui dan aku tidak mengetahui; Engkau Maha Mengetahui yang gaib. Ya Allah, jika Engkau mengetahui bahwa urusan ini baik bagiku dalam agama, kehidupanku, dan akhir perkaraku, takdirkanlah untukku, mudahkanlah bagiku, lalu berkahilah aku padanya. Dan jika Engkau mengetahui bahwa urusan ini buruk bagiku dalam agama, kehidupanku, dan akhir perkaraku, jauhkanlah ia dariku dan jauhkan aku darinya, dan takdirkanlah kebaikan untukku di mana pun ia berada, kemudian jadikanlah aku ridha dengannya.”",
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                "Latin: “Allaahumma innii astakhiiruka bi‘ilmika wa astaqdiruka biqudratika wa as'aluka min fadhlikal ‘azhiim, fa innaka taqdiru wa laa aqdiru, wa ta‘lamu wa laa a‘lamu, wa anta ‘allaamul ghuyuub. Allaahumma in kunta ta‘lamu anna haadzaa al-amra khairun lii fii diinii wa ma‘aasyii wa ‘aaqibati amrii faqdurhu lii wa yassirhu lii tsumma baarik lii fiih, wa in kunta ta‘lamu anna haadzaa al-amra syarrun lii fii diinii wa ma‘aasyii wa ‘aaqibati amrii fashrifhu ‘annii wash-rifnii ‘anhu waqdur liyal khaira haitsu kaana tsumma ardhinii bih.”",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        findDalilFor(info)?.let { d ->
-                            Spacer(Modifier.height(8.dp))
-                            HorizontalDivider()
-                            Spacer(Modifier.height(8.dp))
-                            Text(d.title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(d.arabic, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(), fontSize = 15.sp)
-                            Text("“${d.translation}”", fontSize = 13.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-                            Text("${d.source} • Derajat: ${d.grade}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(Modifier.height(2.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(info.windowText, style = MaterialTheme.typography.bodyMedium)
+                            QuoteBlock("Keutamaan: ${info.virtue}")
+                            if (info.id == "istikharah") {
+                                Text(
+                                    "Doa Istikharah (HR. Bukhari 6382)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                ArabicText(
+                                    "اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ وَأَسْأَلُكَ مِنْ فَضْلِكَ الْعَظِيمِ فَإِنَّكَ تَقْدِرُ وَلَا أَقْدِرُ وَتَعْلَمُ وَلَا أَعْلَمُ وَأَنْتَ عَلَّامُ الْغُيُوبِ، اللَّهُمَّ إِنْ كُنْتَ تَعْلَمُ أَنَّ هَذَا الْأَمْرَ خَيْرٌ لِي فِي دِينِي وَمَعَاشِي وَعَاقِبَةِ أَمْرِي فَاقْدُرْهُ لِي وَيَسِّرْهُ لِي ثُمَّ بَارِكْ لِي فِيهِ، وَإِنْ كُنْتَ تَعْلَمُ أَنَّ هَذَا الْأَمْرَ شَرٌّ لِي فِي دِينِي وَمَعَاشِي وَعَاقِبَةِ أَمْرِي فَاصْرِفْهُ عَنِّي وَاصْرِفْنِي عَنْهُ وَاقْدُرْ لِيَ الْخَيْرَ حَيْثُ كَانَ ثُمَّ أَرْضِنِي بِهِ",
+                                    fontSize = 19.sp,
+                                )
+                                QuoteBlock(
+                                    "Ya Allah, aku beristikharah kepada-Mu dengan ilmu-Mu dan memohon kekuatan dengan kekuasaan-Mu, " +
+                                        "dan aku memohon karunia-Mu yang agung. Sesungguhnya Engkau Maha Kuasa dan aku tidak kuasa; " +
+                                        "Engkau Maha Mengetahui dan aku tidak mengetahui; Engkau Maha Mengetahui yang gaib. " +
+                                        "Ya Allah, jika Engkau mengetahui bahwa urusan ini baik bagiku dalam agama, kehidupanku, " +
+                                        "dan akhir perkaraku, takdirkanlah untukku, mudahkanlah bagiku, lalu berkahilah aku padanya. " +
+                                        "Dan jika Engkau mengetahui bahwa urusan ini buruk bagiku dalam agama, kehidupanku, " +
+                                        "dan akhir perkaraku, jauhkanlah ia dariku dan jauhkan aku darinya, dan takdirkanlah " +
+                                        "kebaikan untukku di mana pun ia berada, kemudian jadikanlah aku ridha dengannya."
+                                )
+                                Text(
+                                    "Latin: “Allaahumma innii astakhiiruka bi‘ilmika wa astaqdiruka biqudratika wa as'aluka min " +
+                                        "fadhlikal ‘azhiim, fa innaka taqdiru wa laa aqdiru, wa ta‘lamu wa laa a‘lamu, wa anta " +
+                                        "‘allaamul ghuyuub. Allaahumma in kunta ta‘lamu anna haadzaa al-amra khairun lii fii diinii " +
+                                        "wa ma‘aasyii wa ‘aaqibati amrii faqdurhu lii wa yassirhu lii tsumma baarik lii fiih, wa in " +
+                                        "kunta ta‘lamu anna haadzaa al-amra syarrun lii fii diinii wa ma‘aasyii wa ‘aaqibati amrii " +
+                                        "fashrifhu ‘annii wash-rifnii ‘anhu waqdur liyal khaira haitsu kaana tsumma ardhinii bih.”",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            findDalilFor(info)?.let { d ->
+                                DalilBlock(d, showTitle = true)
+                            }
                         }
                     }
                 }
@@ -243,8 +453,47 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
             Text(
                 "Catatan: penggolongan mu'akkad/ghairu mu'akkad mengikuti pendapat jumhur ulama. " +
                     "Perbedaan furu'iyah adalah khazanah — pilih yang paling sesuai dengan keyakinan dan bimbingan guru Anda.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun DalilBlock(d: Dalil, showTitle: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showTitle) {
+                Text(d.title, style = MaterialTheme.typography.titleSmall)
+            }
+            ArabicText(d.arabic, fontSize = 19.sp)
+            Text(
+                d.translation,
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Verified,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "${d.source} • ${d.grade}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -263,15 +512,15 @@ fun DalilScreen() {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Dalil Al-Qur'an & Hadits", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Dasar waktu shalat wajib dan anjuran shalat sunnah yang dipakai aplikasi. " +
+            ScreenHeader(
+                eyebrow = "Al-Qur'an & Hadits",
+                title = "Dalil & Sumber",
+                subtitle = "Dasar waktu shalat wajib dan anjuran shalat sunnah yang dipakai aplikasi. " +
                     "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, Syarh Muslim untuk Muslim).",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         item {
@@ -280,7 +529,15 @@ fun DalilScreen() {
                 onValueChange = { query = it },
                 label = { Text("Cari judul, lafal, atau sumber…") },
                 leadingIcon = { Icon(Icons.Filled.Search, "Cari") },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, "Hapus pencarian")
+                        }
+                    }
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -291,47 +548,145 @@ fun DalilScreen() {
                 }
             }
         }
+        item {
+            Text(
+                "${filtered.size} dalil ditampilkan" +
+                    if (query.isNotBlank()) " untuk “$query”" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (filtered.isEmpty()) {
-            item { Text("Tidak ditemukan. Coba kata kunci lain.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        Icons.Filled.SearchOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Tidak ditemukan",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Coba kata kunci lain, misalnya “rawatib”, “dhuha”, atau “waktu”.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
         items(filtered, key = { it.title }) { d ->
             val expanded = expandedTitle == d.title
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
-                            Text(d.title, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                AssistChip(onClick = {}, label = { Text(d.category) })
-                                AssistChip(onClick = {}, label = { Text(d.grade) })
+                                Tag(
+                                    d.category,
+                                    container = if (d.category == "Wajib")
+                                        MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = if (d.category == "Wajib")
+                                        MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Tag(
+                                    d.grade.substringBefore(" ("),
+                                    container = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
+                            Spacer(Modifier.height(5.dp))
+                            Text(d.title, style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                d.source,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         IconButton(onClick = { expandedTitle = if (expanded) null else d.title }) {
-                            Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Detail")
+                            Icon(
+                                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (expanded) "Tutup detail" else "Buka detail",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
-                    if (expanded) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(d.arabic, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(), fontSize = 16.sp, lineHeight = 26.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("“${d.translation}”", fontSize = 14.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(d.source, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeepGreen)
-                        Text(d.explanation, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(Modifier.height(2.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ArabicText(d.arabic, fontSize = 21.sp)
+                            Text(
+                                d.translation,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontStyle = FontStyle.Italic,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Verified,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    "${d.source} • ${d.grade}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Text(
+                                d.explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         }
         item {
-            Text(
-                "Hadits dengan derajat hasan (mis. qabliyah Ashar, Isyraq) ditandai apa adanya pada kartu masing-masing — " +
-                    "tidak disamarkan sebagai sahih mutlak. Silakan verifikasi pada kitab induk / syarahnya.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Hadits dengan derajat hasan (mis. qabliyah Ashar, Isyraq) ditandai apa adanya pada kartu " +
+                            "masing-masing — tidak disamarkan sebagai sahih mutlak. Silakan verifikasi pada kitab induk / syarahnya.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
