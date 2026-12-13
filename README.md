@@ -219,7 +219,7 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
 │   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid, bukti & integritas
 ├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck, MosqueVerification
-├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
+├── update/                  # Version + Updater (GitHub Releases; membuka halaman rilis resmi di browser, tidak memasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
 ├── widget/                  # widget layar utama
 └── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner, AmalanSession (sesi amal 60 detik)
@@ -297,6 +297,13 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
   (tasbih 33 & tilawah Al-Ikhlas) dan tawaran amalan lanjutan sesudah fardhu, satu fokus pekan ini
   dengan versi 2 menit tiap amalan, muhasabah malam satu pertanyaan + kartu comeback tanpa rasa
   bersalah, dan dalil kontekstual mengikuti waktu hari. Tanpa akun/backend/izin baru; semua data lokal.
+- **Perbaikan berikutnya (belum dirilis)** — permata terbuang tidak lagi kembali setelah aplikasi ditutup;
+  deteksi masjid otomatis mencatat XP **dan** permata lewat jalur yang sama dengan pencatatan manual
+  (termasuk multiplier Jumat ×2 untuk permata dari XP shalat/amalan, bonus harian, dan peti);
+  alarm lama benar-benar dibatalkan saat jadwal berubah dan pengingat persiapan ikut dibersihkan;
+  izin lokasi “Selalu” di Android 11+ membuka Pengaturan aplikasi; deteksi otomatis mensyaratkan
+  izin “Selalu” dan hanya menerima lokasi segar; status notifikasi nonaktif ditampilkan di Beranda;
+  aritmetika hari mengikuti kalender zona waktu (aman pada hari DST).
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,
@@ -352,7 +359,8 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
   sekarang”; lokasi otomatis hemat baterai tiap aplikasi dibuka (≤1 fix/3 mnt, timeout 6 dtk,
   reschedule hanya bila >1 km/zonawaktu berubah) dengan tampilan **kode negara, provinsi,
   kota/kabupaten di seluruh dunia**; layar Sunnah tersusun 4 kategori + praktik sahabat;
-  **pembaruan dalam aplikasi** dari GitHub Releases dengan verifikasi paket & tanda tangan.
+  **pembaruan dalam aplikasi** dari GitHub Releases dengan verifikasi paket & tanda tangan
+  (pada masa itu; kini pembaruan hanya membuka halaman rilis resmi di browser dan tidak memasang APK).
 - **v1.2.0** — pilihan jam pengingat Tahajjud kini mengikuti **awal sepertiga malam terakhir**
   di lokasi (dihitung ulang tiap malam dari Maghrib→Subuh), dalil praktik Abu Bakar, Umar, dan
   Abdullah bin Umar ditambahkan ke kartu Tahajjud, serta chip “15 menit” pada pengaturan pengingat

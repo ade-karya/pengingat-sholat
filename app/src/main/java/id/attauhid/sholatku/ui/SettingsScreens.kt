@@ -186,19 +186,14 @@ fun SettingsScreen(
     var permissionTick by remember { mutableIntStateOf(0) }
 
     // Segarkan status izin tiap kali layar terlihat lagi (mis. sehabis dialog
-    // izin / Pengaturan Android). Bila izin “selalu” dicabut, deteksi masjid
-    // dimatikan agar sakelar tidak menampilkan keadaan yang menyesatkan.
+    // izin / Pengaturan Android). Sakelar tidak dimatikan diam-diam: status di
+    // bawah menampilkan izin yang kurang, dan deteksi otomatis tidak akan
+    // berjalan bila izin “selalu” belum diberikan.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionTick++
-                if (store.mosqueCheckEnabled &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    !LocationAutoRefresh.hasBackgroundLocationPermission(context)
-                ) {
-                    store.updateMosqueCheckEnabled(false)
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -326,8 +321,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 AnimatedVisibility(
-                    visible = store.mosqueCheckEnabled ||
-                        !LocationAutoRefresh.hasBackgroundLocationPermission(context),
+                    visible = !LocationAutoRefresh.hasBackgroundLocationPermission(context),
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(120)),
                 ) {
@@ -489,8 +483,9 @@ fun SettingsScreen(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     "Tidak ada akun dan tidak ada pelacakan. Koordinat dan nama wilayah hanya disimpan di perangkat; " +
-                        "internet hanya dipakai saat Anda menekan “Periksa pembaruan”, dan saat lokasi pertama " +
-                        "dibaca untuk menemukan negara/provinsi/kota Anda.",
+                        "internet hanya dipakai saat Anda menekan “Periksa pembaruan”, saat lokasi pertama " +
+                        "dibaca untuk menemukan negara/provinsi/kota Anda, dan — hanya bila deteksi masjid " +
+                        "diaktifkan atau Anda menekan tombol masjid — untuk mencari masjid terdekat di OpenStreetMap.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

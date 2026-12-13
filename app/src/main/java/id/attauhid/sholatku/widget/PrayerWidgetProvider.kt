@@ -10,6 +10,7 @@ import android.widget.RemoteViews
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.data.PrayerKind
+import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.prayerTimesFor
 import java.text.SimpleDateFormat
@@ -32,7 +33,9 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             val store = SettingsStore(context)
             val now = System.currentTimeMillis()
             val today = store.prayerTimesFor(now)
-            val tomorrow = store.prayerTimesFor(now + 86400000L)
+            val tomorrow = store.prayerTimesFor(
+                ScheduleBuilder.addDaysMillis(now, 1, store.timeZone)
+            )
             val candidates = listOf(
                 PrayerKind.FAJR to today.fajr,
                 PrayerKind.DHUHR to today.dhuhr,

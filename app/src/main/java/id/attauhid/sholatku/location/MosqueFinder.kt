@@ -1,6 +1,7 @@
 package id.attauhid.sholatku.location
 
 import android.content.Context
+import id.attauhid.sholatku.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -95,7 +96,7 @@ object MosqueFinder {
             doOutput = true
             setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "PengingatSholat/1.3.0 (mosque-check; Android)")
+            setRequestProperty("User-Agent", "PengingatSholat/${BuildConfig.VERSION_NAME} (mosque-check; Android)")
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }

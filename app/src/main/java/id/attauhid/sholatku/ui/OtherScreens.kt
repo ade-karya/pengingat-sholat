@@ -59,7 +59,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.attauhid.sholatku.data.*
+import kotlinx.coroutines.delay
 
 private fun findDalilFor(info: SunnahInfo.Info): Dalil? {
     return when (info.id) {
@@ -181,7 +184,13 @@ private fun categoryIcon(category: SunnahCategory): ImageVector = when (category
 fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     var expandedCategory by rememberSaveable { mutableStateOf("rawatib") }
     var expandedItem by rememberSaveable { mutableStateOf<String?>(null) }
-    val now = remember { System.currentTimeMillis() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
     val dayStart = ScheduleBuilder.dayStartMillis(now, store)
     val trigger = (listOf(
         store.cityName, store.method, store.madhab, store.ikhtiyatMinutes,
@@ -190,14 +199,15 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     @Suppress("UNUSED_EXPRESSION") trigger
 
     val times = remember(trigger, dayStart) { store.prayerTimesFor(dayStart) }
+    val tomorrowStart = ScheduleBuilder.addDaysMillis(dayStart, 1, store.timeZone)
     val nextTodayTomorrow = remember(trigger, dayStart) {
         (ScheduleBuilder.buildForDay(store, dayStart, forceIncludeAll = true) +
-            ScheduleBuilder.buildForDay(store, dayStart + 86_400_000L, forceIncludeAll = true))
+            ScheduleBuilder.buildForDay(store, tomorrowStart, forceIncludeAll = true))
             .filter { it.kind == ReminderKind.SUNNAH }
     }
     val activeNext = remember(trigger, dayStart) {
         (ScheduleBuilder.buildForDay(store, dayStart) +
-            ScheduleBuilder.buildForDay(store, dayStart + 86_400_000L))
+            ScheduleBuilder.buildForDay(store, tomorrowStart))
             .firstOrNull { it.kind == ReminderKind.SUNNAH && it.triggerMillis > now }
     }
     val enabledCount = SunnahInfo.allScheduled.count { store.isSunnahEnabled(it.id) }
@@ -209,14 +219,16 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         return same?.let { Formatters.time(it.triggerMillis, store.timeZone) }
     }
 
-    val referenceNightDay = if (now < times.fajr) dayStart else dayStart + 86_400_000L
+    val referenceNightDay = if (now < times.fajr) dayStart else tomorrowStart
     val lastThirdStart = ScheduleBuilder.lastThirdStartFor(store, referenceNightDay)
     val nightFajr = remember(trigger, referenceNightDay, times.fajr) {
         if (referenceNightDay == dayStart) times.fajr
         else store.prayerTimesFor(referenceNightDay).fajr
     }
     val nightMaghrib = remember(trigger, referenceNightDay, times.maghrib) {
-        if (referenceNightDay == dayStart) store.prayerTimesFor(dayStart - 86_400_000L).maghrib
+        if (referenceNightDay == dayStart) {
+            store.prayerTimesFor(ScheduleBuilder.addDaysMillis(dayStart, -1, store.timeZone)).maghrib
+        }
         else times.maghrib
     }
     val tahajjudOptions = remember(lastThirdStart, nightFajr) {

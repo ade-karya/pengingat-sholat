@@ -55,6 +55,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +120,25 @@ fun QiblaScreen(store: SettingsStore) {
         }.getOrDefault(0f)
     }
 
-    DisposableEffect(store.latitude, store.longitude, declination) {
+    // Sensor hanya berjalan saat layar terlihat; aplikasi yang ditekan Home
+    // tidak boleh tetap membaca sensor di latar belakang.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(store.latitude, store.longitude, declination, isResumed) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val rotationSensor = sm?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
             ?: sm?.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
@@ -225,11 +246,13 @@ fun QiblaScreen(store: SettingsStore) {
             }
         }
 
-        if (rotationSensor != null) {
-            sm?.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_GAME)
-        } else {
-            if (accel != null) sm?.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
-            if (magnet != null) sm?.registerListener(listener, magnet, SensorManager.SENSOR_DELAY_GAME)
+        if (isResumed) {
+            if (rotationSensor != null) {
+                sm?.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_GAME)
+            } else {
+                if (accel != null) sm?.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+                if (magnet != null) sm?.registerListener(listener, magnet, SensorManager.SENSOR_DELAY_GAME)
+            }
         }
         onDispose { sm?.unregisterListener(listener) }
     }

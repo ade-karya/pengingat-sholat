@@ -19,6 +19,7 @@ import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.alarm.PrayerReceiver
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.PrayerKind
+import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
@@ -36,6 +37,8 @@ data class MosqueCheckResult(
     val alreadyDone: Boolean = false,
     /** Tambahan XP dari pemeriksaan ini (termasuk bonus 5/5 bila baru lengkap). */
     val xpGained: Int = 0,
+    /** Tambahan permata dari pemeriksaan ini (termasuk multiplier Jumat bila berlaku). */
+    val gemsGained: Int = 0,
     val celebratedNow: Boolean = false,
     /** Sampel GPS sah yang sudah terkumpul untuk masjid ini (bila belum terverifikasi). */
     val pendingSamples: Int = 0,
@@ -122,11 +125,12 @@ object MosqueCheck {
         if (!store.mosqueCheckEnabled) {
             return MosqueCheckResult(message = "Deteksi masjid saat shalat nonaktif.")
         }
-        if (!LocationAutoRefresh.hasLocationPermission(context) &&
-            !LocationAutoRefresh.hasBackgroundLocationPermission(context)
-        ) {
+        // Jalur otomatis berjalan dari receiver di latar belakang, jadi izin
+        // foreground saja tidak cukup: yang disyaratkan adalah izin “selalu”.
+        if (!LocationAutoRefresh.hasBackgroundLocationPermission(context)) {
             return MosqueCheckResult(
-                message = "Izin lokasi untuk deteksi masjid belum diberikan. Buka Pengaturan → Masjid & Nilai.",
+                message = "Izin lokasi “selalu” untuk deteksi masjid belum diberikan. " +
+                    "Buka Pengaturan → Masjid & Nilai lalu izinkan “Selalu”.",
             )
         }
         return sampleOnce(context, store, kind, dayStartMillis)
@@ -201,6 +205,7 @@ object MosqueCheck {
             )
         }
 
+
         val dayKey = ProgressStore.dayKey(dayStartMillis, store.timeZone)
         val sample = LocationSample(
             fixTimeMs = location.time,
@@ -228,7 +233,7 @@ object MosqueCheck {
         } else {
             nearest.copy(name = verifiedName)
         }
-        val progress = ProgressStore(context)
+        val progress = ProgressStore.get(context)
         val evidence = ClockGuard.mosqueEvidence(
             context = context,
             recordedDayKey = dayKey,
@@ -249,16 +254,27 @@ object MosqueCheck {
             )
         }
         var gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MOSQUE, verifiedName)
+        val gems = progress.syncGemsFromXp(
+            dayKey, kind.name, progress.xpFor(dayKey, kind), ProgressRules.gemsMultiplierForDay(dayKey),
+        )
+        val dailyBefore = progress.gemsForKey(dayKey, "daily")
         val celebrated = progress.celebrateIfComplete(dayKey)
         if (celebrated) gained += ProgressStore.XP_DAILY_BONUS
         MosqueSampleStore.clear(context, dayKey, kind)
         PrayerWidgetProvider.updateAll(context)
 
+        val rewardText = buildString {
+            if (gained > 0) append("+$gained XP")
+            if (gems > 0) {
+                if (isNotEmpty()) append(", ")
+                append("+$gems permata")
+            }
+        }
         val message = when {
             gained > 0 && celebrated ->
-                "Masya Allah! $label di $verifiedName tercatat (+$gained XP, termasuk bonus lengkap hari ini). Terverifikasi $verifiedCount sampel GPS."
+                "Masya Allah! $label di $verifiedName tercatat ($rewardText, termasuk bonus lengkap hari ini). Terverifikasi $verifiedCount sampel GPS."
             gained > 0 ->
-                "Terdeteksi di $verifiedName. $label tercatat (+$gained XP, terverifikasi $verifiedCount sampel GPS)."
+                "Terdeteksi di $verifiedName. $label tercatat ($rewardText, terverifikasi $verifiedCount sampel GPS)."
             alreadyDone ->
                 "Anda sudah tercatat di $verifiedName untuk $label. Barakallahu lakum."
             else ->
@@ -270,6 +286,7 @@ object MosqueCheck {
             nearest = nearest,
             alreadyDone = alreadyDone,
             xpGained = gained,
+            gemsGained = gems,
             celebratedNow = celebrated,
             verifiedSamples = verifiedCount,
             message = message,
@@ -341,8 +358,10 @@ object MosqueCheck {
     fun cancelFollowUps(context: Context, store: SettingsStore) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
-        for (offset in listOf(0L, 86_400_000L)) {
-            val dayStart = ScheduleBuilder.dayStartMillis(now + offset, store)
+        for (offsetDays in listOf(0, 1)) {
+            val dayStart = ScheduleBuilder.dayStartMillis(
+                ScheduleBuilder.addDaysMillis(now, offsetDays, store.timeZone), store,
+            )
             val cal = java.util.Calendar.getInstance(store.timeZone).apply { timeInMillis = dayStart }
             val friday = cal.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
             for (kind in ProgressStore.WAJIB) {
@@ -399,10 +418,14 @@ object MosqueCheck {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = if (result.verifiedSamples > 0 || result.xpGained > 0) {
-            "${kind.label} terverifikasi di ${mosque.name} • +${result.xpGained} XP"
-        } else {
-            "${kind.label} tercatat di ${mosque.name}"
+        val body = buildString {
+            if (result.verifiedSamples > 0 || result.xpGained > 0) {
+                append("${kind.label} terverifikasi di ${mosque.name}")
+            } else {
+                append("${kind.label} tercatat di ${mosque.name}")
+            }
+            if (result.xpGained > 0) append(" \u2022 +${result.xpGained} XP")
+            if (result.gemsGained > 0) append(" \u2022 +${result.gemsGained} permata")
         }
         val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_prayer)

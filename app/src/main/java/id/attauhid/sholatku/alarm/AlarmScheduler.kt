@@ -78,19 +78,28 @@ object AlarmScheduler {
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
 
         // 1) Batalkan alarm lama untuk semua kemungkinan pengingat.
+        // Request code stabil (dari ID) membuat pembatalan tetap menemukan
+        // alarm lama meskipun jam pemicunya berubah; pending intent formula
+        // lama ikut dibatalkan sekali saat migrasi.
+        val baseDay = ScheduleBuilder.dayStartMillis(now, store)
         for (d in 0..daysAhead) {
-            val day = now + d * 86400000L
+            val day = ScheduleBuilder.addDaysMillis(baseDay, d, store.timeZone)
             val possible = ScheduleBuilder.buildForDay(store, day, forceIncludeAll = true)
             for (r in possible) {
                 val pi = pendingIntent(context, r.id, r.title, r.body, r.note, r.triggerMillis, r.requestCode)
                 am.cancel(pi)
                 pi.cancel()
+                val legacyPi = pendingIntent(
+                    context, r.legacyId, r.title, r.body, r.note, r.triggerMillis, r.legacyRequestCode,
+                )
+                am.cancel(legacyPi)
+                legacyPi.cancel()
             }
         }
 
         // 2) Jadwalkan alarm baru (hanya yang masa depan & aktif).
         for (d in 0..daysAhead) {
-            val day = now + d * 86400000L
+            val day = ScheduleBuilder.addDaysMillis(baseDay, d, store.timeZone)
             val reminders = ScheduleBuilder.buildForDay(store, day)
             for (r in reminders) {
                 if (r.triggerMillis <= now + 5000L) continue

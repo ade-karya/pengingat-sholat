@@ -1,5 +1,6 @@
 package id.attauhid.sholatku.data
 
+import java.time.Instant
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.acos
@@ -119,8 +120,20 @@ object PrayerCalculator {
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         val dayStart = day.timeInMillis
-        val tzOffsetMinutes = (timeZone.getOffset(dayStart) / 60000).toDouble()
         val latRad = Math.toRadians(latitude)
+
+        // Konversi menit-dinding dari tengah malam lokal ke instan secara
+        // benar pada hari DST (offset berubah di tengah hari): menit selalu
+        // ditafsirkan sebagai waktu dinding, bukan elapsed sejak tengah malam.
+        val zoneId = timeZone.toZoneId()
+        val localDate = Instant.ofEpochMilli(dayStart).atZone(zoneId).toLocalDate()
+        fun instantForLocalMinutes(localMinutes: Double): Long {
+            val seconds = (localMinutes * 60.0).toLong()
+            return localDate.atStartOfDay().plusSeconds(seconds).atZone(zoneId)
+                .toInstant().toEpochMilli()
+        }
+        fun offsetMinutesAtLocal(localMinutes: Double): Double =
+            (timeZone.getOffset(instantForLocalMinutes(localMinutes)) / 60000).toDouble()
 
         // --- fungsi sudut jam untuk ketinggian matahari tertentu (derajat) ---
         fun hourAngleMinutes(altitudeDeg: Double, declRad: Double): Double? {
@@ -131,26 +144,22 @@ object PrayerCalculator {
         }
 
         /** Transit (matahari kulminasi) dalam menit dari tengah malam lokal. */
-        fun solarNoonMinutes(declAndEoT: Pair<Double, Double>): Double {
+        fun solarNoonMinutes(declAndEoT: Pair<Double, Double>, localMinutesForOffset: Double = 720.0): Double {
             val eqTimeMinutes = declAndEoT.second
-            return 720.0 - eqTimeMinutes - 4.0 * longitude + tzOffsetMinutes
+            return 720.0 - eqTimeMinutes - 4.0 * longitude + offsetMinutesAtLocal(localMinutesForOffset)
         }
 
-        fun sunParamsAt(localMinutesOfDay: Double): Pair<Double, Double> {
-            // Instan UTC yang bersesuaian: tengah malam lokal + menit − offset zona.
-            val utcMillis = dayStart + (localMinutesOfDay * 60000.0).toLong() -
-                (tzOffsetMinutes * 60000.0).toLong()
-            return sunDeclinationAndEquationOfTime(utcMillis)
-        }
+        fun sunParamsAt(localMinutesOfDay: Double): Pair<Double, Double> =
+            sunDeclinationAndEquationOfTime(instantForLocalMinutes(localMinutesOfDay))
 
         // Iterasi dua kali: perkiraan awal tengah hari, lalu perkiraan tiap sholat.
-        var noon = solarNoonMinutes(sunParamsAt(720.0))
+        var noon = solarNoonMinutes(sunParamsAt(720.0), 720.0)
 
         fun timeForAltitude(altitudeDeg: Double, afterNoon: Boolean, initialGuess: Double): Double? {
             var guess = initialGuess
             repeat(2) {
                 val (decl, _) = sunParamsAt(guess)
-                val n = solarNoonMinutes(sunParamsAt(guess))
+                val n = solarNoonMinutes(sunParamsAt(guess), guess)
                 val half = hourAngleMinutes(altitudeDeg, decl) ?: return null
                 guess = if (afterNoon) n + half else n - half
             }
@@ -160,7 +169,7 @@ object PrayerCalculator {
         // Syuruq/Maghrib: piringan atas matahari di ufuk ditambah refraksi => altitude -0.833°
         val sunriseMin = timeForAltitude(-0.833, false, noon - 360.0)
         val sunsetMin = timeForAltitude(-0.833, true, noon + 360.0)
-        noon = solarNoonMinutes(sunParamsAt(noon))
+        noon = solarNoonMinutes(sunParamsAt(noon), noon)
 
         val fajrMinRaw = timeForAltitude(-method.fajrAngle, false, noon - 420.0)
         val ishaAngle = method.ishaAngle
@@ -203,7 +212,7 @@ object PrayerCalculator {
         fun toMillis(minutesOfDay: Double, addIkhtiyat: Boolean): Long {
             val m = minutesOfDay + if (addIkhtiyat) ikhtiyatMinutes else 0
             val rounded = floor(m + 0.5).toLong() // bulatkan ke menit terdekat
-            return dayStart + rounded * 60000L
+            return instantForLocalMinutes(rounded.toDouble())
         }
 
         val fajr = toMillis(fajrMin, true)
