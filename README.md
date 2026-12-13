@@ -66,8 +66,23 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   hijau zamrud–mangga–biru langit, font Nunito, animasi halus (transisi tab, progresion ring/bar,
   check-in memantul, confetti kecil saat misi 5/5 selesai), umpan balik instan, target sentuh besar
 - **Misi harian & nilai (XP)**: catat 5 shalat fardhu (tombol hanya aktif setelah masuk waktu),
-  ring progres, strip 7 hari, *streak* (hari dengan ≥1 shalat tercatat), level 1–7. Nilai: cek manual
+  ring progres, strip 7 hari, *streak* (hari dengan ≥1 shalat tercatat), level 1–10. Nilai: cek manual
   **+10 XP**, terdeteksi di masjid **+25 XP**, melengkapi 5/5 bonus **+20 XP**. Tanpa leaderboard/akun
+- **Amalan pendamping bervisual game**: 12 amalan sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih,
+  tilawah, dzikir pagi/petang, istighfar, shalawat, sedekah, puasa sunnah) dengan kunci waktu,
+  progres terpisah dari fardhu, dan panel **“Janji Allah & Rasul-Nya”** yang menampilkan janji
+  dari Al-Qur'an/hadits sahih beserta sumbernya. XP tetap ditegaskan sebagai progres aplikasi,
+  **bukan pahala**; amalan tidak menambah kewajiban dan tidak menghukum bila terlewat
+- **Peta janji akhirat**: 100 derajat surga, **Firdaus sebagai derajat tertinggi**, nama-nama taman
+  surga yang disebut Al-Qur'an, serta ringkasan kenikmatan yang dijanjikan — dari ridha Allah dan
+  melihat-Nya hingga sungai, istana, pakaian, makanan, pasangan suci, dan kenikmatan yang tak
+  terbayangkan. Semua bersumber dari Al-Qur'an dan hadits sahih. Panel ini menegaskan bahwa
+  **masuk surga karena rahmat Allah**, **derajat surga sesuai amal yang diterima**, dan
+  **amal diterima bila ikhlas serta sesuai tuntunan**; XP bukan pahala dan tidak menentukan derajat
+- **Ilustrasi permainan OpenMoji** (CC BY-SA 4.0): piala, medali, permata, api, masjid, Al-Qur'an,
+  matahari/rembulan, target, dan benda harian lain untuk memperkuat rasa progres tanpa unsur taruhan.
+  **Pemainnya adalah diri sendiri di dunia nyata** — tidak ada avatar fiktif, dunia khayalan, atau
+  hadiah buatan: yang dilacak adalah ibadah nyata, dan balasan sejatinya tetap janji Allah & Rasul-Nya
 - **Deteksi masjid saat jam shalat (opt-in)**: bila sakelar di Pengaturan diaktifkan dan izin lokasi
   “selalu” diberikan, lokasi dibaca satu kali per pemeriksaan pada rentang **adzan → Ba'diyah selesai**
   (Subuh ±20 mnt, Dzuhur ±35 mnt, Jumat ±30 mnt, Ashar ±25 mnt, Maghrib ±20 mnt, Isya ±30 mnt;
@@ -139,6 +154,8 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── PrayerCalculator.kt  # hisab Meeus + metode sudut + ikhtiyat
 │   ├── IslamicCalendar.kt   # kalender Hijriah tabular + arah kiblat
 │   ├── Data.kt              # kota Indonesia & dunia, dalil, info sunnah + kategori & praktik sahabat
+│   ├── Amalan.kt            # 12 amalan pendamping, kunci waktu, janji & sumber, aturan puasa
+│   ├── Surga.kt             # janji akhirat: rahmat, derajat amal, 100 tingkat, Firdaus & taman surga
 │   ├── Schedule.kt          # menyusun pengingat wajib+sunnah harian (termasuk Jumat & Ramadhan)
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
@@ -156,8 +173,25 @@ Boleh digunakan dan dikembangkan untuk keperluan pribadi/komunitas masjid.
 Terjemahan ayat mengikuti makna terjemahan Kemenag RI; terjemahan hadits ringkas —
 untuk kajian mendalam silakan merujuk kitab induk dan syarahnya.
 
+Ilustrasi permainan memakai **OpenMoji** (CC BY-SA 4.0, <https://openmoji.org/>) yang
+diunduh ke `app/src/main/res/drawable-nodpi/`, diperkecil menjadi 192×192 px, dan diberi
+awalan `game_`. Teks atribusi lengkap serta daftar berkas ada di
+`licenses/OpenMoji-CC-BY-SA-4.0.txt`; atribusi juga ditampilkan di Pengaturan.
+Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
+
 ## Riwayat rilis
 
+- **v1.4.0** — rombak Beranda menjadi peta progres bergaya permainan: kartu misi dengan piala,
+  ubin misi fardhu/amalan, jalur level 1–10, strip pekan bergaya medali, dan ilustrasi OpenMoji
+  (CC BY-SA 4.0). Menambah **12 amalan pendamping** dengan kunci waktu, progres terpisah dari
+  fardhu, serta panel **“Janji Allah & Rasul-Nya”** berisi janji dari Al-Qur'an dan hadits sahih
+  beserta sumbernya. XP ditegaskan hanya sebagai progres aplikasi, bukan pahala. Grup dalil
+  **Amalan Harian** ditambahkan; teks Beranda dirapikan agar lebih visual dan tidak ramai.
+  Konsep permainannya jelas: **pemainnya adalah diri sendiri di dunia nyata**, bukan avatar fiktif.
+  Ditambahkan **Peta Janji Akhirat**: 100 derajat surga, Firdaus sebagai derajat tertinggi,
+  nama-nama taman surga, dan ringkasan kenikmatan akhirat yang dijanjikan Al-Qur'an dan hadits sahih.
+  Panel ini menegaskan **masuk surga karena rahmat Allah**, **derajat sesuai amal yang diterima**,
+  serta **amal diterima bila ikhlas dan sesuai tuntunan** — bukan karena XP aplikasi.
 - **v1.3.5** — susunan tab Dalil dirombak sesuai pilihan pengguna: kini **berkelompok per shalat
   mengikuti perjalanan sehari** (Semua Shalat → Subuh → Dhuha → Dzuhur & Jumat → Ashar → Maghrib →
   Isya → Malam → Saat Dibutuhkan) dengan kepala bab lengket (sticky) saat menggulir; filter

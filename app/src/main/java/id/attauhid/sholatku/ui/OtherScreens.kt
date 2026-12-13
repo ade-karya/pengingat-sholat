@@ -805,6 +805,7 @@ private fun dalilGroupIcon(group: String): ImageVector = when (group) {
     "Maghrib" -> Icons.Filled.WbTwilight
     "Isya" -> Icons.Filled.NightsStay
     "Malam" -> Icons.Filled.Bedtime
+    "Amalan Harian" -> Icons.Filled.AutoAwesome
     "Saat Dibutuhkan" -> Icons.Filled.AutoAwesome
     "Dzuhur & Jumat" -> Icons.Filled.Mosque
     else -> Icons.AutoMirrored.Filled.MenuBook
@@ -819,6 +820,7 @@ private fun dalilGroupSubtitle(group: String): String = when (group) {
     "Maghrib" -> "Permulaan malam dan qabliyah Maghrib"
     "Isya" -> "Isya, badiyahnya, dan atsar bacaan Isya"
     "Malam" -> "Tahajjud, Witir, dan Tarawih"
+    "Amalan Harian" -> "Tilawah, dzikir, shalawat, sedekah, dan puasa"
     "Saat Dibutuhkan" -> "Tanpa jadwal: masjid, istikharah, dan gerhana"
     else -> ""
 }

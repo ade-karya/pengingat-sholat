@@ -17,6 +17,7 @@ data class DayProgress(
     val dayKey: String,
     val label: String,
     val count: Int,
+    val amalanCount: Int,
     val isToday: Boolean,
 )
 
@@ -37,6 +38,8 @@ class ProgressStore(context: Context) {
     private val xpByKey = mutableStateMapOf<String, Int>()
     private val mosqueByKey = mutableStateMapOf<String, String>()
     private val dailyBonus = mutableStateMapOf<String, Int>()
+    private val amalanDone = mutableStateMapOf<String, Boolean>()
+    private val amalanXp = mutableStateMapOf<String, Int>()
 
     var revision by mutableIntStateOf(0)
         private set
@@ -59,6 +62,12 @@ class ProgressStore(context: Context) {
                 key.startsWith(MOSQUE_PREFIX) -> (value as? String)?.takeIf { it.isNotBlank() }?.let {
                     mosqueByKey[key.removePrefix(MOSQUE_PREFIX)] = it
                 }
+                key.startsWith(AMALAN_DONE_PREFIX) -> if (value == true) {
+                    amalanDone[key.removePrefix(AMALAN_DONE_PREFIX)] = true
+                }
+                key.startsWith(AMALAN_XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                    amalanXp[key.removePrefix(AMALAN_XP_PREFIX)] = it
+                }
             }
         }
     }
@@ -76,6 +85,55 @@ class ProgressStore(context: Context) {
     fun totalCompleted(): Int {
         revision
         return done.count { it.value }
+    }
+
+    // -------------------------------------------------- Amalan pendamping
+    // Dicatat terpisah dari shalat wajib agar streak dan hitungan "5/5"
+    // tetap bermakna, sementara amalan sunnah tetap punya progres sendiri.
+
+    fun isAmalanDone(dayKey: String, id: String): Boolean {
+        revision
+        return amalanDone[amalanKey(dayKey, id)] == true
+    }
+
+    /** Jumlah amalan yang dicatat pada hari itu (semua amalan). */
+    fun completedAmalanCount(dayKey: String): Int {
+        revision
+        val prefix = "$dayKey|"
+        return amalanDone.count { it.value && it.key.startsWith(prefix) }
+    }
+
+    /** Jumlah amalan dari daftar [ids] yang sudah dicatat pada hari itu. */
+    fun completedAmalanCount(dayKey: String, ids: Collection<String>): Int {
+        revision
+        return ids.count { amalanDone[amalanKey(dayKey, it)] == true }
+    }
+
+    fun totalAmalanCompleted(): Int {
+        revision
+        return amalanDone.count { it.value }
+    }
+
+    /** Mengembalikan true bila catatan baru saja ditambahkan. */
+    fun markAmalanDone(dayKey: String, id: String): Boolean {
+        val k = amalanKey(dayKey, id)
+        if (amalanDone[k] == true) return false
+        amalanDone[k] = true
+        prefs.edit().putBoolean(AMALAN_DONE_PREFIX + k, true).apply()
+        revision++
+        return true
+    }
+
+    fun undoAmalanDone(dayKey: String, id: String) {
+        val k = amalanKey(dayKey, id)
+        if (amalanDone[k] != true && k !in amalanXp) return
+        amalanDone.remove(k)
+        amalanXp.remove(k)
+        prefs.edit()
+            .remove(AMALAN_DONE_PREFIX + k)
+            .remove(AMALAN_XP_PREFIX + k)
+            .apply()
+        revision++
     }
 
     fun markDone(dayKey: String, kind: PrayerKind) {
@@ -109,7 +167,26 @@ class ProgressStore(context: Context) {
 
     fun totalXp(): Int {
         revision
-        return xpByKey.values.sum() + dailyBonus.values.sum()
+        return xpByKey.values.sum() + dailyBonus.values.sum() + amalanXp.values.sum()
+    }
+
+    fun xpForAmalan(dayKey: String, id: String): Int {
+        revision
+        return amalanXp[amalanKey(dayKey, id)] ?: 0
+    }
+
+    /**
+     * Nilai untuk amalan pendamping. Idempoten dan hanya menaikkan, sama
+     * seperti XP shalat wajib: mencentang ulang tidak menambah nilai.
+     */
+    fun awardAmalanXp(dayKey: String, id: String, points: Int): Int {
+        val k = amalanKey(dayKey, id)
+        val current = amalanXp[k] ?: 0
+        if (points <= current) return 0
+        amalanXp[k] = points
+        prefs.edit().putInt(AMALAN_XP_PREFIX + k, points).apply()
+        revision++
+        return points - current
     }
 
     fun mosqueNameFor(dayKey: String, kind: PrayerKind): String? {
@@ -196,6 +273,7 @@ class ProgressStore(context: Context) {
                 dayKey = key,
                 label = dayLabel.format(Date(at)),
                 count = completedCount(key),
+                amalanCount = completedAmalanCount(key),
                 isToday = key == todayKey,
             )
             cal.add(Calendar.DAY_OF_MONTH, -1)
@@ -204,6 +282,8 @@ class ProgressStore(context: Context) {
     }
 
     private fun key(dayKey: String, kind: PrayerKind): String = "$dayKey|${kind.name}"
+
+    private fun amalanKey(dayKey: String, id: String): String = "$dayKey|$id"
 
     companion object {
         val WAJIB = listOf(
@@ -219,6 +299,8 @@ class ProgressStore(context: Context) {
         private const val XP_PREFIX = "xp_"
         private const val MOSQUE_PREFIX = "mosque_"
         private const val BONUS_PREFIX = "bonus_"
+        private const val AMALAN_DONE_PREFIX = "amalan_done_"
+        private const val AMALAN_XP_PREFIX = "amalan_xp_"
 
         /** Nilai satu cek manual, deteksi di masjid, dan bonus melengkapi 5/5. */
         const val XP_MANUAL = 10
@@ -246,6 +328,13 @@ data class LevelInfo(
     val progress: Float,
 )
 
+/** Satu tahap pada jalur level; dipakai untuk ringkasan progres di UI. */
+data class LevelMilestone(
+    val level: Int,
+    val threshold: Int,
+    val title: String,
+)
+
 /** Level dari total XP — judulnya bersahabat, tanpa peringkat orang lain. */
 object XpRules {
     // Ambang XP kumulatif untuk naik ke level tersebut.
@@ -257,7 +346,14 @@ object XpRules {
         1_200 to "Sahabat masjid",
         2_000 to "Penjaga subuh",
         3_500 to "Cahaya masjid",
+        5_500 to "Amal berlanjut",
+        8_000 to "Pelita keluarga",
+        12_000 to "Khidmah sepanjang tahun",
     )
+
+    val milestones: List<LevelMilestone> = thresholds.mapIndexed { index, (xp, title) ->
+        LevelMilestone(level = index + 1, threshold = xp, title = title)
+    }
 
     fun levelFor(totalXp: Int): LevelInfo {
         val xp = totalXp.coerceAtLeast(0)

@@ -1,8 +1,13 @@
 package id.attauhid.sholatku
 
 import id.attauhid.sholatku.data.DalilData
+import id.attauhid.sholatku.data.AmalanInfo
+import id.attauhid.sholatku.data.AmalanRules
+import id.attauhid.sholatku.data.HijriDate
 import id.attauhid.sholatku.data.LocationDetails
+import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressRules
+import id.attauhid.sholatku.data.SurgaInfo
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.MosqueCheck
@@ -41,10 +46,11 @@ class FeatureRulesTest {
         assertEquals(2, lvl2.level)
         assertEquals(0, lvl2.xpIntoLevel)
 
-        val max = XpRules.levelFor(9_999)
-        assertEquals(7, max.level)
+        val max = XpRules.levelFor(20_000)
+        assertEquals(10, max.level)
         assertEquals(1f, max.progress, 0.0001f)
         assertEquals(0, max.xpForNext)
+        assertEquals(10, XpRules.milestones.size)
     }
 
     @Test
@@ -141,6 +147,7 @@ class FeatureRulesTest {
         assertTrue(byGroup.getValue("Subuh").any { it.title.contains("Al-Baqarah") })
         assertTrue(byGroup.getValue("Isya").any { it.title.contains("Yusuf") })
         assertTrue(byGroup.getValue("Dzuhur & Jumat").any { it.title.contains("Jumat") })
+        assertTrue(byGroup.getValue("Amalan Harian").any { it.title.contains("sedekah", ignoreCase = true) })
     }
 
     @Test
@@ -148,5 +155,111 @@ class FeatureRulesTest {
         val meters = MosqueFinder.haversineMeters(-6.2088, 106.8456, -6.9175, 107.6191)
         // Jakarta–Bandung kurang lebih 116 km (jarak garis lurus antarpusat kota).
         assertTrue(meters in 110_000f..125_000f)
+    }
+
+    @Test
+    fun amalan_tersedia_mengikuti_waktu_shalat() {
+        val times = PrayerTimes(
+            fajr = 1_000L,
+            sunrise = 2_000L,
+            dhuhr = 3_000L,
+            asr = 4_000L,
+            maghrib = 5_000L,
+            isha = 6_000L,
+            imsak = 500L,
+        )
+        fun start(id: String) = AmalanInfo.startMillis(AmalanInfo.byId(id)!!, times, dayStart = 0L)
+
+        assertEquals(1_000L, start("rawatib"))
+        assertEquals(1_000L, start("dzikir_pagi"))
+        assertEquals(2_000L + 20 * 60_000L, start("dhuha"))
+        assertEquals(4_000L, start("dzikir_petang"))
+        assertEquals(6_000L, start("witir"))
+        assertEquals(6_000L, start("tahajjud"))
+        assertEquals(0L, start("tilawah"))
+        assertEquals(0L, start("puasa_sunnah"))
+    }
+
+    @Test
+    fun amalan_ids_unik_dan_progres_gabungan_wajar() {
+        assertEquals(AmalanInfo.all.size, AmalanInfo.all.map { it.id }.toSet().size)
+        assertEquals(0.5f, AmalanRules.overallFraction(5, 5, 0, 5), 0.0001f)
+        assertEquals(1f, AmalanRules.overallFraction(5, 5, 5, 5), 0.0001f)
+        assertEquals(0f, AmalanRules.overallFraction(0, 0, 0, 0), 0.0001f)
+    }
+
+    @Test
+    fun setiap_amalan_punya_janji_dan_sumber() {
+        AmalanInfo.all.forEach { item ->
+            assertTrue("${item.id}: janji kosong", item.promise.isNotBlank())
+            assertTrue("${item.id}: sumber janji kosong", item.promiseSource.isNotBlank())
+            assertTrue("${item.id}: sumber amalan kosong", item.source.isNotBlank())
+            assertTrue("${item.id}: XP harus positif", item.xp > 0)
+        }
+    }
+
+    @Test
+    fun janji_akhirat_lengkap_dan_bersumber() {
+        assertEquals(100, SurgaInfo.DEGREE_COUNT)
+        assertTrue(SurgaInfo.DEGREE_PROMISE.isNotBlank())
+        assertTrue(SurgaInfo.DEGREE_SOURCE.contains("Tirmidzi"))
+        assertTrue(SurgaInfo.DEGREE_NOTE.contains("bukan", ignoreCase = true))
+        assertTrue(SurgaInfo.XP_NOTE.contains("bukan pahala", ignoreCase = true))
+
+        val principles = SurgaInfo.principles
+        assertEquals(3, principles.size)
+        assertEquals(principles.size, principles.map { it.id }.toSet().size)
+        assertTrue(principles.any { it.id == "rahmat" && it.source.contains("5673") })
+        assertTrue(principles.any { it.id == "derajat" && it.source.contains("Al-Ahqaf") })
+        assertTrue(
+            principles.any {
+                it.id == "diterima" && it.value.contains("Ikhlas") && it.source.contains("Muslim")
+            }
+        )
+        principles.forEach { principle ->
+            assertTrue("${principle.id}: nilai kosong", principle.value.isNotBlank())
+            assertTrue("${principle.id}: rincian kosong", principle.detail.isNotBlank())
+            assertTrue("${principle.id}: sumber kosong", principle.source.isNotBlank())
+        }
+
+        assertEquals("Firdaus", SurgaInfo.firdaus.name)
+        assertTrue(SurgaInfo.firdaus.promise.contains("tertinggi", ignoreCase = true))
+        assertTrue(SurgaInfo.firdaus.source.contains("Tirmidzi"))
+
+        val gardens = SurgaInfo.gardens
+        assertEquals(gardens.size, gardens.map { it.id }.toSet().size)
+        assertTrue(gardens.size >= 8)
+        assertTrue(gardens.any { it.id == "adn" })
+        assertTrue(gardens.any { it.id == "darul_qarar" })
+        assertTrue(gardens.any { it.id == "maqam_amin" })
+
+        val rewards = SurgaInfo.rewards
+        assertEquals(rewards.size, rewards.map { it.id }.toSet().size)
+        assertTrue(rewards.any { it.id == "ridha" })
+        assertTrue(rewards.any { it.id == "tak_terbayangkan" })
+        assertTrue(rewards.any { it.id == "penyambutan" })
+        assertTrue(rewards.any { it.source.contains("Bukhari") && it.source.contains("Muslim") })
+
+        (listOf(SurgaInfo.firdaus) + gardens).forEach { item ->
+            assertTrue("${item.id}: janji kosong", item.promise.isNotBlank())
+            assertTrue("${item.id}: sumber kosong", item.source.isNotBlank())
+        }
+        (listOf(SurgaInfo.seeingAllah) + rewards).forEach { item ->
+            assertTrue("${item.id}: janji kosong", item.promise.isNotBlank())
+            assertTrue("${item.id}: sumber kosong", item.source.isNotBlank())
+        }
+        assertTrue(SurgaInfo.seeingAllah.source.contains("Al-Qiyamah"))
+        assertTrue(SurgaInfo.seeingAllah.source.contains("Muslim"))
+    }
+
+    @Test
+    fun puasa_sunnah_tersembunyi_pada_hari_terlarang_dan_ramadhan() {
+        assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 9, 5)))
+        assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 10, 1)))
+        assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 12, 10)))
+        assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 12, 13)))
+        assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 8, 30)))
+        assertTrue(!AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 1, 15)))
+        assertTrue(!AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 12, 9)))
     }
 }

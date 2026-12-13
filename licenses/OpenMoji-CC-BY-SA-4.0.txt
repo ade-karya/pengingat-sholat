@@ -1,0 +1,37 @@
+OpenMoji artwork
+================
+
+All emojis designed by OpenMoji – the open-source emoji and icon project.
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+Source: https://openmoji.org/
+License text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Changes made for this application:
+- Selected 19 OpenMoji PNG assets for in-app game progress illustrations.
+- Resized the original 618 x 618 PNG files to 192 x 192 pixels.
+- Renamed the files with a "game_" prefix for use in res/drawable-nodpi.
+
+The artwork is distributed under the same CC BY-SA 4.0 license. It is used
+as decorative game-style illustrations; it does not depict religious figures
+or claim any religious reward.
+
+Files:
+  game_calendar.png
+  game_charity.png
+  game_clock.png
+  game_dua.png
+  game_dzikir.png
+  game_fire.png
+  game_gem.png
+  game_lock.png
+  game_medal.png
+  game_mosque.png
+  game_night.png
+  game_quran.png
+  game_sparkles.png
+  game_star.png
+  game_sun.png
+  game_sunrise.png
+  game_sunset.png
+  game_target.png
+  game_trophy.png

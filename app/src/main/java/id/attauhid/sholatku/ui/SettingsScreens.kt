@@ -448,6 +448,25 @@ fun SettingsScreen(
         }
 
         item {
+            SectionCard("Kredit & lisensi") {
+                Text(
+                    "Ilustrasi permainan: OpenMoji — proyek emoji sumber terbuka (CC BY-SA 4.0, " +
+                        "openmoji.org). Ukuran gambar disesuaikan untuk aplikasi ini. " +
+                        "Font Nunito: SIL Open Font License 1.1.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Data masjid: kontributor OpenStreetMap (ODbL). Nama masjid hanya diambil saat " +
+                        "pemeriksaan masjid dan tidak disimpan di server mana pun.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
             Text(
                 "Pengingat Sholat v${BuildConfig.VERSION_NAME} • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
                     "Semoga bermanfaat — shalatlah tepat waktu berjamaah. 🤲",

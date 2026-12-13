@@ -1,5 +1,6 @@
 package id.attauhid.sholatku.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -14,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.attauhid.sholatku.R
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -259,6 +264,50 @@ fun ProgressRing(
 }
 
 @Composable
+fun GameArt(
+    @DrawableRes resId: Int,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    Image(
+        painter = painterResource(resId),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = ContentScale.Fit,
+    )
+}
+
+/**
+ * Ikon permainan dari OpenMoji di dalam koin berwarna. Dipakai untuk misi,
+ * amalan, dan lencana agar progres terasa seperti perjalanan yang hidup —
+ * tetap tanpa peringkat atau kompetisi antarpengguna.
+ */
+@Composable
+fun GameBadge(
+    @DrawableRes resId: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    container: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    contentDescription: String? = null,
+) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(container)
+            .border(1.5.dp, borderColor, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        GameArt(
+            resId = resId,
+            modifier = Modifier.size(size * 0.74f),
+            contentDescription = contentDescription,
+        )
+    }
+}
+
+@Composable
 fun StreakBadge(
     days: Int,
     modifier: Modifier = Modifier,
@@ -278,11 +327,10 @@ fun StreakBadge(
             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.LocalFireDepartment,
+            GameArt(
+                resId = R.drawable.game_fire,
+                modifier = Modifier.size(19.dp),
                 contentDescription = "Rangkaian ibadah",
-                tint = if (days > 0) FlameOrange else content,
-                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
@@ -327,11 +375,10 @@ fun XpBadge(
             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.Star,
+            GameArt(
+                resId = R.drawable.game_gem,
+                modifier = Modifier.size(18.dp),
                 contentDescription = "Nilai pengalaman",
-                tint = Gold,
-                modifier = Modifier.size(17.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text("$xp", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)

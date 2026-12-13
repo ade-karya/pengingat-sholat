@@ -472,6 +472,87 @@ object DalilData {
             "Shalat gerhana 2 rakaat dengan bacaan panjang, disunnahkan berjamaah di masjid. Kejadian gerhana tidak dapat diprediksi dari jadwal harian, sehingga aplikasi hanya memberi edukasi — bukan alarm.",
             prayerGroup = "Saat Dibutuhkan"
         ),
+        // ---------- AMALAN HARIAN ----------
+        Dalil(
+            "Bacalah Al-Qur'an dengan tartil",
+            "Sunnah",
+            "وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا",
+            "“…dan bacalah Al-Qur'an itu dengan tartil (perlahan dan benar).”",
+            "QS. Al-Muzzammil [73]: 4",
+            "Al-Qur'an",
+            "Tilawah bukan lomba kecepatan. Tartil menjaga huruf, waqaf, dan makna; karena itu aplikasi mencatat tilawah harian sebagai amalan ringan tanpa target jumlah ayat yang mengikat.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Sebaik-baik kalian mempelajari dan mengajarkan Al-Qur'an",
+            "Sunnah",
+            "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ",
+            "“Sebaik-baik kalian adalah yang mempelajari Al-Qur'an dan mengajarkannya.”",
+            "HR. Bukhari no. 5027",
+            "Sahih",
+            "Keutamaan ini mendorong tilawah sekaligus belajar dan mengajarkannya. Aplikasi hanya mengingatkan untuk membaca dan merenungkan — bukan menggantikan bimbingan guru dalam tajwid.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Dzikir pada pagi dan petang",
+            "Sunnah",
+            "فَسُبْحَانَ اللَّهِ حِينَ تُمْسُونَ وَحِينَ تُصْبِحُونَ ۝ وَلَهُ الْحَمْدُ فِي السَّمَاوَاتِ وَالْأَرْضِ وَعَشِيًّا وَحِينَ تُظْهِرُونَ",
+            "“Maka bertasbihlah kepada Allah pada petang hari dan pada pagi hari, dan segala puji bagi-Nya di langit dan di bumi, dan (bertasbihlah) pada petang dan pada saat kamu berada di tengah hari.”",
+            "QS. Ar-Rum [30]: 17–18",
+            "Al-Qur'an",
+            "Pagi dan petang disebut sebagai waktu berdzikir kepada Allah. Aplikasi mencatat dzikir pagi (setelah Subuh) dan dzikir petang (setelah Ashar) sebagai pengingat lembut, bukan kewajiban tambahan.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Nabi ﷺ beristighfar lebih dari tujuh puluh kali sehari",
+            "Sunnah",
+            "وَاللَّهِ إِنِّي لَأَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ فِي الْيَوْمِ أَكْثَرَ مِنْ سَبْعِينَ مَرَّةً",
+            "“Demi Allah, sesungguhnya aku benar-benar memohon ampun kepada Allah dan bertaubat kepada-Nya dalam sehari lebih dari tujuh puluh kali.”",
+            "HR. Bukhari no. 6307",
+            "Sahih",
+            "Istighfar adalah kebutuhan setiap hamba, termasuk Nabi ﷺ yang telah diampuni. Aplikasi tidak mewajibkan jumlah tertentu; satu istighfar yang tulus sudah dicatat sebagai langkah.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Perintah bershalawat kepada Nabi ﷺ",
+            "Sunnah",
+            "إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا",
+            "“Sesungguhnya Allah dan para malaikat-Nya bershalawat untuk Nabi. Wahai orang-orang yang beriman, bershalawatlah kamu untuk Nabi dan ucapkanlah salam dengan penuh penghormatan.”",
+            "QS. Al-Ahzab [33]: 56",
+            "Al-Qur'an",
+            "Shalawat menghubungkan hamba dengan Nabi ﷺ. Aplikasi menganjurkannya setiap hari dan mengingatkan bahwa hari Jumat memiliki keutamaan tersendiri untuk memperbanyak shalawat.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Satu shalawat dibalas sepuluh shalawat",
+            "Sunnah",
+            "مَنْ صَلَّى عَلَيَّ وَاحِدَةً صَلَّى اللَّهُ عَلَيْهِ عَشْرًا",
+            "“Barang siapa bershalawat kepadaku satu kali, Allah bershalawat kepadanya sepuluh kali.”",
+            "HR. Muslim no. 384",
+            "Sahih",
+            "Balasan yang berlipat ini menunjukkan luasnya karunia Allah. Cukuplah satu shalawat yang sadar dan tulus untuk memulai kebiasaan.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Sedekah dari hasil yang baik",
+            "Sunnah",
+            "مَنْ تَصَدَّقَ بِعَدْلِ تَمْرَةٍ مِنْ كَسْبٍ طَيِّبٍ وَلَا يَقْبَلُ اللَّهُ إِلَّا الطَّيِّبَ فَإِنَّ اللَّهَ يَتَقَبَّلُهَا بِيَمِينِهِ",
+            "“Barang siapa bersedekah dengan sebutir kurma dari hasil yang baik — dan Allah tidak menerima kecuali yang baik — maka Allah menerimanya dengan tangan kanan-Nya…” (ringkasan)",
+            "HR. Bukhari no. 1410",
+            "Sahih",
+            "Sedekah tidak dinilai dari besarnya harta, melainkan kehalalan sumber dan ketulusan hati. Aplikasi mencatatnya sebagai amalan tanpa nominal, tanpa unggahan, dan tanpa pamer.",
+            prayerGroup = "Amalan Harian"
+        ),
+        Dalil(
+            "Keutamaan puasa satu hari di jalan Allah",
+            "Sunnah",
+            "مَنْ صَامَ يَوْمًا فِي سَبِيلِ اللَّهِ بَعَّدَ اللَّهُ وَجْهَهُ عَنِ النَّارِ سَبْعِينَ خَرِيفًا",
+            "“Barang siapa berpuasa satu hari di jalan Allah, Allah menjauhkan wajahnya dari neraka sejauh tujuh puluh tahun.”",
+            "HR. Bukhari no. 2840, Muslim no. 1153",
+            "Sahih",
+            "Puasa sunnah dianjurkan pada hari-hari utama seperti Senin–Kamis dan Ayyamul Bidh (tanggal 13–15 Hijriah) selama bukan hari yang dilarang. Aplikasi menyembunyikan kartunya pada Idul Fitri, Idul Adha, hari Tasyrik, dan hari syak.",
+            prayerGroup = "Amalan Harian"
+        ),
     )
 
     /** Urutan kelompok per shalat mengikuti perjalanan sehari: Subuh → ... → Malam. */
@@ -484,6 +565,7 @@ object DalilData {
         "Maghrib",
         "Isya",
         "Malam",
+        "Amalan Harian",
         "Saat Dibutuhkan",
     )
 
