@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Siluet masjid Material Symbols (Apache-2.0), viewBox asli 0 -960 960 960 digeser +960. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M304,-634 q-20,0 -37,-17 t-17,-37 q0,-37 17.5,-69.5 T316,-810 l131,-88 q15,-11 33,-11 t33,11 l131,88 q31,20 48.5,52.5 T710,-688 q0,20 -17,37 t-37,17 H304 Z M40,-180 v-449 q-18,-11 -29,-27 T0,-692 q0,-20 20.5,-49 T70,-798 q29,28 49.5,57 t20.5,49 q0,20 -11,36 t-29,27 v189 h110 v-102 q0,-24 18.5,-43 t47.5,-19 h408 q29,0 47.5,19 t18.5,43 v102 h110 v-189 q-18,-11 -29,-27 t-11,-36 q0,-20 20.5,-49 t49.5,-57 q29,28 49.5,57 t20.5,49 q0,20 -11,36 t-29,27 v449 q0,25 -17.5,42.5 T860,-120 H590 q-13,0 -21.5,-8.5 T560,-150 v-130 q0,-32 -24,-56 t-56,-24 q-32,0 -56,24 t-24,56 v130 q0,13 -8.5,21.5 T370,-120 H100 q-25,0 -42.5,-17.5 T40,-180 Z" />
+    </group>
+</vector>

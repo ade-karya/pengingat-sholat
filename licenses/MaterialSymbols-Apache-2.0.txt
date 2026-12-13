@@ -1,0 +1,18 @@
+Material Symbols — ikon "mosque" (siluet masjid pada ikon launcher)
+====================================================================
+
+Sumber      : Google Material Symbols
+              https://github.com/google/material-design-icons
+              (simbol: mosque, gaya fill/rounded)
+Penyedia    : Google LLC
+Lisensi     : Apache License 2.0
+              http://www.apache.org/licenses/LICENSE-2.0
+
+Perubahan dari aslinya:
+- Diwarnai ulang gradien emas pada latar gradien emerald (ikon launcher).
+- Path vektor dipakai apa adanya (viewBox digeser) untuk lapisan
+  monochrome themed icon.
+
+Catatan: sabit bulan pada ikon launcher berasal dari OpenMoji
+(CC BY-SA 4.0, lihat OpenMoji-CC-BY-SA-4.0.txt pada folder yang sama),
+diwarnai ulang emas dari bentuk alfanya.

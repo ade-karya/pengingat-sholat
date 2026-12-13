@@ -181,6 +181,9 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.4.1** — ikon launcher baru: siluet masjid emas di atas gradien emerald dengan sabit emas
+  (adaptive icon + lapisan monochrome untuk themed icon). Aset dari Material Symbols (Apache-2.0)
+  dan OpenMoji (CC BY-SA 4.0), diwarnai ulang.
 - **v1.4.0** — rombak Beranda menjadi peta progres bergaya permainan: kartu misi dengan piala,
   ubin misi fardhu/amalan, jalur level 1–10, strip pekan bergaya medali, dan ilustrasi OpenMoji
   (CC BY-SA 4.0). Menambah **12 amalan pendamping** dengan kunci waktu, progres terpisah dari
