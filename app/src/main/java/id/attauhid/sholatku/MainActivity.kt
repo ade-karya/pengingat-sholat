@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +69,7 @@ import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.location.LocationAutoRefresh
+import id.attauhid.sholatku.security.AppLock
 import id.attauhid.sholatku.ui.DalilScreen
 import id.attauhid.sholatku.ui.HomeScreen
 import id.attauhid.sholatku.ui.PengingatSholatTheme
@@ -79,6 +82,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var store: SettingsStore
     private lateinit var progress: ProgressStore
+    private var appUnlocked = true
+    private var lockPromptShown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -86,15 +91,53 @@ class MainActivity : ComponentActivity() {
         store = SettingsStore(this)
         progress = ProgressStore(this)
         AlarmScheduler.ensureChannel(this)
+        // Kunci biometrik (opt-in): hanya pada pembuatan baru yang belum
+        // pernah terverifikasi; rotasi/rekreasi sesi yang sudah terbuka tidak
+        // dikunci ulang. Bila perangkat tidak bisa mengautentikasi, jangan
+        // kunci (sakelar di Pengaturan juga menolak diaktifkan pada kondisi itu).
+        val restoredUnlocked = savedInstanceState?.getBoolean(STATE_UNLOCKED, false) == true
+        appUnlocked = restoredUnlocked ||
+            !store.biometricEnabled ||
+            AppLock.availability(this) != AppLock.Availability.SUCCESS
+        showContent()
+    }
+
+    private fun showContent() {
         setContent {
             PengingatSholatTheme {
-                AppRoot(store, progress)
+                if (appUnlocked) {
+                    AppRoot(store, progress)
+                } else {
+                    LockScreen(onRetry = { promptLock() })
+                }
             }
         }
     }
 
+    private fun promptLock() {
+        if (appUnlocked) return
+        AppLock.prompt(
+            activity = this,
+            onSuccess = {
+                appUnlocked = true
+                lockPromptShown = false
+                showContent()
+            },
+            onCancel = { finish() },
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_UNLOCKED, appUnlocked)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!appUnlocked && !lockPromptShown) {
+            lockPromptShown = true
+            promptLock()
+        }
         // Selalu segarkan jadwal saat aplikasi kembali terlihat.
         AlarmScheduler.scheduleAll(this, store)
         PrayerWidgetProvider.updateAll(this)
@@ -105,6 +148,42 @@ class MainActivity : ComponentActivity() {
             if (locationChanged) {
                 AlarmScheduler.scheduleAll(this@MainActivity, store)
                 PrayerWidgetProvider.updateAll(this@MainActivity)
+            }
+        }
+    }
+}
+
+private const val STATE_UNLOCKED = "unlocked"
+
+@Composable
+private fun LockScreen(onRetry: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Aplikasi Terkunci",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Text(
+                "Autentikasi dengan biometrik atau kredensial perangkat untuk membuka jadwal dan catatan Anda.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onRetry) {
+                Text("Buka kunci", fontWeight = FontWeight.ExtraBold)
             }
         }
     }

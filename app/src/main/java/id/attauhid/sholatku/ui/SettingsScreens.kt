@@ -1,11 +1,17 @@
 package id.attauhid.sholatku.ui
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -41,6 +47,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -103,6 +114,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.attauhid.sholatku.BuildConfig
+import id.attauhid.sholatku.alarm.AlarmHealth
+import id.attauhid.sholatku.alarm.AlarmScheduler
+import id.attauhid.sholatku.alarm.KhusyukManager
 import id.attauhid.sholatku.data.CalculationMethod
 import id.attauhid.sholatku.data.Cities
 import id.attauhid.sholatku.data.Madhab
@@ -111,6 +125,7 @@ import id.attauhid.sholatku.data.Qibla
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.LocationAutoRefresh
+import id.attauhid.sholatku.security.AppLock
 import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.update.AvailableUpdate
 import id.attauhid.sholatku.update.UpdateCheck
@@ -140,6 +155,46 @@ fun SettingsScreen(
     var showCityDialog by rememberSaveable { mutableStateOf(false) }
     var showMethodDialog by rememberSaveable { mutableStateOf(false) }
     var permissionTick by remember { mutableIntStateOf(0) }
+    var sessionTick by remember { mutableIntStateOf(0) }
+
+    // Pemilih berkas audio adzan kustom pengguna (SAF, izin baca persisten).
+    // Berkas tidak disalin & tidak diunggah ke mana pun; hanya URI-nya disimpan.
+    val adhanPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            store.adhanCustomUri?.let { old ->
+                runCatching {
+                    context.contentResolver.releasePersistableUriPermission(
+                        android.net.Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            store.setCustomAdhan(uri.toString(), name)
+            store.updateAdhanEnabled(true)
+            onChanged()
+        }
+    }
+    fun clearCustomAdhan() {
+        store.adhanCustomUri?.let { old ->
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    android.net.Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        store.setCustomAdhan(null, null)
+        onChanged()
+    }
 
     // Segarkan status izin tiap kali layar terlihat lagi (mis. sehabis dialog
     // izin / Pengaturan Android). Bila izin “selalu” dicabut, deteksi masjid
@@ -369,11 +424,392 @@ fun SettingsScreen(
                 SwitchRow("Getarkan perangkat", null, store.vibrateEnabled) { v ->
                     store.setVibrate(v); onChanged()
                 }
+                if (store.vibrateEnabled) {
+                    Spacer(Modifier.height(6.dp))
+                    SubLabel("Pola getar")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        id.attauhid.sholatku.data.VibrationLevel.entries.forEach { level ->
+                            ChoiceChip(
+                                label = level.label,
+                                selected = store.vibrationLevel == level,
+                            ) { store.updateVibrationLevel(level); onChanged() }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Pengingat shalat wajib minimal pola Standar agar terasa di saku; “Lembut” berlaku penuh untuk sunnah & persiapan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SwitchRow(
+                    title = "Putar rekaman adzan sebagai pengingat",
+                    subtitle = if (store.soundEnabled) {
+                        "Hanya pada shalat wajib tepat waktu — bukan adzan syar'i masjid."
+                    } else {
+                        "Aktifkan “Bunyikan suara notifikasi” terlebih dahulu."
+                    },
+                    checked = store.adhanEnabled,
+                    enabled = store.soundEnabled,
+                ) { v ->
+                    store.updateAdhanEnabled(v); onChanged()
+                }
+                if (store.adhanEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    SubLabel("Sumber suara pengingat")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ChoiceChip(
+                            label = "Rekaman bawaan",
+                            selected = !store.hasCustomAdhan,
+                        ) { clearCustomAdhan() }
+                        ChoiceChip(
+                            label = "Berkas saya",
+                            selected = store.hasCustomAdhan,
+                        ) { adhanPicker.launch(arrayOf("audio/*")) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (store.hasCustomAdhan) {
+                        Text(
+                            store.adhanCustomName ?: "Berkas audio pilihan Anda",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "Berkas hanya dibaca dari perangkat Anda (tidak diunggah). " +
+                                "Pemutaran berhenti sendiri setelah maksimal 5 menit.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { adhanPicker.launch(arrayOf("audio/*")) }) {
+                                Text("Ganti berkas", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = { clearCustomAdhan() }) {
+                                Text("Pakai bawaan", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Rekaman bawaan aplikasi (±85 detik). Berkas berhenti sendiri setelah selesai.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = { adhanPicker.launch(arrayOf("audio/*")) }) {
+                            Text("Pilih berkas audio saya…", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    InfoNote(
+                        "Batasan syar'i: rekaman adzan adalah pengingat masuk waktu — BUKAN adzan syar'i. " +
+                            "Fatwa Lajnah Daimah: adzan dari rekaman/kaset tidak sah sebagai adzan shalat; " +
+                            "yang wajib muadzin mengumandangkan langsung pada waktunya. Karena itu rekaman ini " +
+                            "hanya dipakai untuk shalat wajib tepat waktu, tidak dijawab seperti adzan hidup, " +
+                            "dan tidak dipakai untuk sunnah, pengingat awal, atau nada dering telepon. " +
+                            "Tetap dengarkan dan jawablah adzan masjid yang hidup di sekitar Anda."
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 InfoNote(
                     "Pastikan mode Jangan Ganggu (DND) tidak memblokir aplikasi, dan baterai tidak dibatasi " +
                         "secara agresif untuk aplikasi ini (Pengaturan baterai → Tanpa batasan), agar alarm tidak " +
-                        "terlambat pada sebagian ponsel."
+                        "terlambat pada sebagian ponsel. Status lengkapnya ada di kartu “Keandalan Alarm” di bawah."
+                )
+            }
+        }
+
+        item {
+            SectionCard("Keandalan Alarm", icon = Icons.Filled.Alarm) {
+                val snapshot = remember(permissionTick, store.adhanEnabled, store.soundEnabled) {
+                    AlarmHealth.read(context, store)
+                }
+                val issues = AlarmHealth.issues(snapshot)
+                var testMsg by remember { mutableStateOf<String?>(null) }
+                if (issues.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Filled.CheckCircle, null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Semua pemeriksaan lolos — izin, channel, exact alarm, baterai, dan DND tidak menghalangi pengingat.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    val critical = issues.count { it.severity == AlarmHealth.Severity.CRITICAL }
+                    Text(
+                        if (critical > 0) "$critical masalah penting perlu ditindaklanjuti agar pengingat tidak terlewat."
+                        else "Tidak ada masalah penting. ${issues.size} catatan opsional:",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    issues.forEach { issue ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (issue.severity == AlarmHealth.Severity.CRITICAL) Icons.Filled.Warning
+                                else Icons.Filled.Info,
+                                null,
+                                tint = if (issue.severity == AlarmHealth.Severity.CRITICAL)
+                                    MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    issue.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    issue.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (issue.fix != AlarmHealth.Fix.NONE) {
+                                Spacer(Modifier.width(6.dp))
+                                TextButton(onClick = {
+                                    AlarmHealth.fixIntent(context, issue.fix)?.let { intent ->
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                }) {
+                                    Text("Perbaiki", fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        AlarmScheduler.postTestNotification(context)
+                        testMsg = if (snapshot.notificationsGranted) {
+                            "Notifikasi tes dikirim — periksa panel notifikasi sekarang."
+                        } else {
+                            "Izin notifikasi belum diberikan: tes tidak akan tampil. Perbaiki di atas."
+                        }
+                    }) {
+                        Text("Tes notifikasi sekarang", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = {
+                        AlarmScheduler.scheduleTestAlarm(context)
+                        testMsg = "Alarm tes dijadwalkan 10 detik lagi — dengarkan bunyinya."
+                    }) {
+                        Text("Tes alarm 10 detik", fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (testMsg != null) {
+                    Text(
+                        testMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote(
+                    "Pemeriksaan dibaca ulang tiap Pengaturan ini dibuka kembali. Sebagian ponsel membatasi " +
+                        "alarm lewat pembatasan baterai bawaan produsen — bila tes di atas terlambat/tidak " +
+                        "berbunyi, tetapkan baterai aplikasi ke “Tanpa batasan”."
+                )
+            }
+        }
+
+        item {
+            SectionCard("Mode Khusyuk", icon = Icons.Filled.SelfImprovement) {
+                SwitchRow(
+                    title = "Otomatis di sekitar shalat wajib",
+                    subtitle = "Senyapkan gangguan sebelum–sesudah waktu wajib; pengingat wajib tetap berbunyi.",
+                    checked = store.khusyukEnabled,
+                ) { v ->
+                    store.updateKhusyukEnabled(v); sessionTick++; onChanged()
+                }
+                if (store.khusyukEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    SubLabel("Mulai sebelum shalat wajib")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0, 5, 10, 15, 30).forEach { v ->
+                            ChoiceChip(
+                                label = if (v == 0) "0 menit" else "$v menit",
+                                selected = store.khusyukMinutesBefore == v,
+                            ) {
+                                store.setKhusyukWindow(v, store.khusyukMinutesAfter)
+                                sessionTick++; onChanged()
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SubLabel("Berakhir setelah shalat wajib")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0, 5, 10, 15, 30).forEach { v ->
+                            ChoiceChip(
+                                label = if (v == 0) "0 menit" else "$v menit",
+                                selected = store.khusyukMinutesAfter == v,
+                            ) {
+                                store.setKhusyukWindow(store.khusyukMinutesBefore, v)
+                                sessionTick++; onChanged()
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val until = store.khusyukActiveUntil()
+                    val nowMs = System.currentTimeMillis()
+                    if (until > nowMs) {
+                        Text(
+                            "Sedang aktif hingga ${Formatters.time(until, store.timeZone)}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        TextButton(onClick = {
+                            KhusyukManager.endSession(context); sessionTick++
+                        }) {
+                            Text("Akhiri sekarang", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        TextButton(onClick = {
+                            KhusyukManager.startManualSession(context); sessionTick++
+                        }) {
+                            Text("Mulai sekarang (manual)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    val policyGranted = remember(permissionTick, sessionTick) {
+                        runCatching {
+                            context.getSystemService(NotificationManager::class.java)
+                                ?.isNotificationPolicyAccessGranted() == true
+                        }.getOrDefault(false)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    if (policyGranted) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.CheckCircle, null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                "Akses Jangan Ganggu diberikan — sesi khusyuk memakai DND prioritas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Text(
+                            "Tanpa akses DND, sesi hanya membisukan notifikasi aplikasi ini (sunnah & persiapan).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                )
+                            }
+                        }) {
+                            Text("Izinkan akses Jangan Ganggu…", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    InfoNote(
+                        "Selama khusyuk, pengingat shalat wajib tetap berbunyi seperti biasa. Bila memakai DND " +
+                            "prioritas, pastikan kategori “Alarm” diizinkan di pengaturan DND Anda. Sesi pulih " +
+                            "otomatis pada waktunya, atau akhiri kapan pun dari notifikasi persistennya."
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard("Privasi & Keamanan", icon = Icons.Filled.Lock) {
+                var lockMsg by remember { mutableStateOf<String?>(null) }
+                val availability = remember(permissionTick) { AppLock.availability(context) }
+                SwitchRow(
+                    title = "Kunci aplikasi dengan biometrik",
+                    subtitle = when (availability) {
+                        AppLock.Availability.SUCCESS ->
+                            "Buka kunci memakai sidik jari/wajah atau PIN/pola perangkat."
+                        AppLock.Availability.UNSUPPORTED ->
+                            "Tidak tersedia pada versi Android ini (butuh Android 9+)."
+                        AppLock.Availability.NO_HARDWARE ->
+                            "Perangkat ini tidak memiliki sensor biometrik."
+                        AppLock.Availability.HW_UNAVAILABLE ->
+                            "Sensor biometrik sedang tidak tersedia."
+                        AppLock.Availability.NONE_ENROLLED ->
+                            "Daftarkan sidik jari/wajah atau PIN perangkat di Pengaturan sistem dulu."
+                    },
+                    checked = store.biometricEnabled,
+                ) { v ->
+                    if (v) {
+                        when (AppLock.availability(context)) {
+                            AppLock.Availability.SUCCESS -> {
+                                store.updateBiometricEnabled(true)
+                                lockMsg = "Kunci biometrik aktif. Aplikasi akan meminta autentikasi saat dibuka berikutnya."
+                                onChanged()
+                            }
+                            AppLock.Availability.UNSUPPORTED ->
+                                lockMsg = "Kunci biometrik butuh Android 9 (API 28) atau lebih baru."
+                            AppLock.Availability.NO_HARDWARE ->
+                                lockMsg = "Perangkat tidak memiliki sensor biometrik."
+                            AppLock.Availability.HW_UNAVAILABLE ->
+                                lockMsg = "Sensor biometrik sedang tidak tersedia — coba lagi nanti."
+                            AppLock.Availability.NONE_ENROLLED ->
+                                lockMsg = "Belum ada biometrik/PIN terdaftar. Daftarkan dulu di Pengaturan sistem → Keamanan, lalu aktifkan."
+                        }
+                    } else {
+                        store.updateBiometricEnabled(false)
+                        lockMsg = null
+                        onChanged()
+                    }
+                }
+                if (lockMsg != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        lockMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote(
+                    "Kunci ini hanya berlaku saat Anda membuka aplikasi. Pengingat shalat, layar adzan, " +
+                        "widget, dan ubin QS tetap berfungsi agar jadwal tidak terlewat — isinya hanya waktu " +
+                        "shalat, tanpa data pribadi. Jangan aktifkan bila autentikasi perangkat Anda bermasalah."
                 )
             }
         }
@@ -452,7 +888,9 @@ fun SettingsScreen(
                 Text(
                     "Ilustrasi permainan: OpenMoji — proyek emoji sumber terbuka (CC BY-SA 4.0, " +
                         "openmoji.org). Ukuran gambar disesuaikan untuk aplikasi ini. " +
-                        "Font Nunito: SIL Open Font License 1.1.",
+                        "Font Nunito: SIL Open Font License 1.1. " +
+                        "Rekaman adzan bawaan: “The Adhan — Muslim Call to Prayer” oleh Atcovi, " +
+                        "CC0 1.0 (Wikimedia Commons), disunting menjadi mono ±85 detik.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -958,6 +1396,7 @@ private fun SwitchRow(
     subtitle: String?,
     checked: Boolean,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -986,7 +1425,7 @@ private fun SwitchRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

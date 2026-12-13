@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,8 +63,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.attauhid.sholatku.data.PrayerCalculator
 import id.attauhid.sholatku.data.Qibla
 import id.attauhid.sholatku.data.SettingsStore
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
@@ -88,10 +93,23 @@ import kotlin.math.sqrt
  * 5. Akurasi sensor (`onAccuracyChanged` + estimasi `values[4]`) ditampilkan;
  *    bila rendah pengguna diajak mengkalibrasi gerakan-8.
  */
+private enum class QiblaMode { COMPASS, SUN }
+
 @Composable
 fun QiblaScreen(store: SettingsStore) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+
+    var qiblaMode by remember { mutableStateOf(QiblaMode.COMPASS) }
+    var sunNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(qiblaMode) {
+        if (qiblaMode == QiblaMode.SUN) {
+            while (true) {
+                delay(30_000)
+                sunNow = System.currentTimeMillis()
+            }
+        }
+    }
 
     var trueAzimuth by remember { mutableStateOf<Float?>(null) }
     var pitchDeg by remember { mutableFloatStateOf(0f) }
@@ -285,6 +303,37 @@ fun QiblaScreen(store: SettingsStore) {
         }
 
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = qiblaMode == QiblaMode.COMPASS,
+                    onClick = { qiblaMode = QiblaMode.COMPASS },
+                    label = { Text("Kompas") },
+                    leadingIcon = {
+                        androidx.compose.material3.Icon(
+                            Icons.Filled.Explore, null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    },
+                )
+                FilterChip(
+                    selected = qiblaMode == QiblaMode.SUN,
+                    onClick = { qiblaMode = QiblaMode.SUN },
+                    label = { Text("Matahari") },
+                    leadingIcon = {
+                        androidx.compose.material3.Icon(
+                            Icons.Filled.WbSunny, null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        if (qiblaMode == QiblaMode.SUN) {
+            item { SunQiblaCard(store = store, now = sunNow, bearing = bearing) }
+        }
+
+        if (qiblaMode == QiblaMode.COMPASS) item {
             ChunkyCard(contentPadding = PaddingValues(8.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
@@ -426,7 +475,7 @@ fun QiblaScreen(store: SettingsStore) {
             }
         }
 
-        item {
+        if (qiblaMode == QiblaMode.COMPASS) item {
             val deviceAzimuth = az
             if (deviceAzimuth != null && diff != null) {
                 val instruction = when {
@@ -512,7 +561,7 @@ fun QiblaScreen(store: SettingsStore) {
             }
         }
 
-        if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
+        if (qiblaMode == QiblaMode.COMPASS && accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
             item {
                 ChunkyCard(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -563,6 +612,134 @@ fun QiblaScreen(store: SettingsStore) {
                     "Bila ragu, cocokkan dengan mihrab masjid terdekat."
             )
         }
+    }
+}
+
+/**
+ * Mode kiblat berbasis matahari: posisi matahari dihitung dari hisab yang
+ * sama dengan jadwal shalat. Pengguna menghadap matahari, lalu berputar
+ * sebesar selisih kiblat−matahari (penanda emas pada dial relatif).
+ */
+@Composable
+private fun SunQiblaCard(store: SettingsStore, now: Long, bearing: Double) {
+    val sun = remember(now, store.latitude, store.longitude) {
+        PrayerCalculator.sunPosition(now, store.latitude, store.longitude, store.timeZone)
+    }
+    val delta = Qibla.relativeToSunDegrees(bearing, sun.azimuthDegrees)
+    val sunUp = sun.altitudeDegrees > -0.5
+    val overhead = sun.altitudeDegrees > 75.0
+
+    val accent = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onSurface
+
+    ChunkyCard(contentPadding = PaddingValues(14.dp)) {
+        Text(
+            "Arah kiblat relatif terhadap matahari",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Azimut matahari ${"%.0f".format(sun.azimuthDegrees)}° • ketinggian ${"%.0f".format(sun.altitudeDegrees)}° • " +
+                "kiblat ${"%.1f".format(bearing)}° (utara sejati)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(280.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val radius = min(size.width, size.height) / 2f - 10f
+
+                fun relPoint(deg: Double, r: Float): Offset {
+                    val a = Math.toRadians(deg - 90.0)
+                    return Offset(
+                        cx + (r * cos(a)).toFloat(),
+                        cy + (r * sin(a)).toFloat(),
+                    )
+                }
+
+                drawCircle(
+                    color = accent.copy(alpha = 0.12f),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.45f),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.5f),
+                )
+                for (rel in -180..180 step 15) {
+                    val cardinal = rel % 90 == 0
+                    val outer = radius - 4.dp.toPx()
+                    val inner = radius - (if (cardinal) 14.dp else 8.dp).toPx()
+                    drawLine(
+                        color = accent.copy(alpha = if (cardinal) 0.7f else 0.3f),
+                        start = relPoint(rel.toDouble(), outer),
+                        end = relPoint(rel.toDouble(), inner),
+                        strokeWidth = if (cardinal) 3.5f else 2f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                val labelPaint = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    textSize = 12.dp.toPx()
+                }
+                listOf(
+                    "Matahari" to 0.0,
+                    "Kanan 90°" to 90.0,
+                    "Belakang" to 180.0,
+                    "Kiri 90°" to -90.0,
+                ).forEach { (label, deg) ->
+                    val p = relPoint(deg, radius - 30.dp.toPx())
+                    labelPaint.color = if (deg == 0.0) Mango.toArgb() else ink.toArgb()
+                    drawContext.canvas.nativeCanvas.drawText(
+                        label, p.x, p.y + 12.dp.toPx() * 0.35f, labelPaint,
+                    )
+                }
+
+                // Penanda kiblat (emas) pada sudut relatif terhadap matahari.
+                val tip = relPoint(delta, radius - 22.dp.toPx())
+                drawLine(
+                    color = Gold.copy(alpha = 0.55f),
+                    start = Offset(cx, cy),
+                    end = tip,
+                    strokeWidth = 5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(Gold, radius = 7.dp.toPx(), center = tip)
+                drawCircle(
+                    color = accent, radius = 3.dp.toPx(), center = Offset(cx, cy),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            when {
+                !sunUp -> "Matahari berada di bawah ufuk sekarang — mode ini hanya untuk siang hari. Gunakan mode Kompas."
+                overhead -> "Matahari hampir tepat di atas kepala (ketinggian ${"%.0f".format(sun.altitudeDegrees)}°) — " +
+                    "sudut relatifnya tidak stabil. Utamakan mode Kompas."
+                abs(delta) <= 2.0 -> "Kiblat hampir sejajar dengan arah matahari. Hadaplah matahari — Anda sudah menghadap kiblat."
+                delta > 0 -> "Hadaplah matahari, lalu berputar ${"%.0f".format(delta)}° ke kanan — ke arah penanda emas. Di sanalah kiblat."
+                else -> "Hadaplah matahari, lalu berputar ${"%.0f".format(-delta)}° ke kiri — ke arah penanda emas. Di sanalah kiblat."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Mode ini tidak memakai sensor — berguna bila kompas terganggu magnet/logam. " +
+                "Bayangan tongkat tegak juga dapat dipakai sebagai petunjuk arah matahari yang sama.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

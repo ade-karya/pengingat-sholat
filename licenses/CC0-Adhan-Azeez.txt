@@ -1,0 +1,15 @@
+Rekaman adzan bawaan aplikasi (res/raw/adhan.mp3)
+================================================
+
+Judul asli : "The Adhan - Muslim Call to Prayer - Aaqib Azeez.mp3"
+Pembuat    : Atcovi (Wikimedia Commons)
+Sumber     : https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3
+Lisensi    : CC0 1.0 Universal (Public Domain Dedication)
+             https://creativecommons.org/publicdomain/zero/1.0/
+
+Penggunaan oleh aplikasi ini hanya pengingat masuk waktu shalat wajib
+(opt-in pengguna) — bukan adzan syar'i dan tidak menggantikan adzan masjid.
+
+Modifikasi dari berkas asli: dikonversi ke mono 96 kb/s MP3 dan keheningan
+di awal/akhir dipangkas (±85 detik); normalisasi loudness ringan. CC0 tidak
+mewajibkan atribusi, tetapi kredit dicantumkan sebagai bentuk terima kasih.

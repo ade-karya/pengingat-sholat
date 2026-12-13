@@ -101,6 +101,100 @@ class SettingsStore(context: Context) {
     var vibrateEnabled by mutableStateOf(prefs.getBoolean("vibrate", true))
         private set
 
+    /**
+     * Opt-in (bawaan mati): putar rekaman adzan sebagai pengingat masuk waktu
+     * shalat wajib. Ini HANYA pengingat — bukan adzan syar'i dan tidak
+     * menggantikan muadzin masjid (fatwa Lajnah Daimah: adzan dari rekaman
+     * tidak sah sebagai adzan shalat). Rekaman hanya dipakai untuk shalat
+     * wajib tepat waktu; tidak untuk sunnah, pengingat awal, atau nada dering.
+     */
+    var adhanEnabled by mutableStateOf(prefs.getBoolean("adhan", false))
+        private set
+
+    /** URI berkas audio pilihan pengguna sendiri (SAF, izin persisten). Null = rekaman bawaan aplikasi. */
+    var adhanCustomUri by mutableStateOf(prefs.getString("adhan_custom_uri", null))
+        private set
+    var adhanCustomName by mutableStateOf(prefs.getString("adhan_custom_name", null))
+        private set
+
+    val hasCustomAdhan: Boolean get() = !adhanCustomUri.isNullOrBlank()
+
+    /**
+     * Opt-in (bawaan mati): Mode Khusyuk — pada jendela di sekitar shalat
+     * wajib, gangguan disenyapkan (DND prioritas bila pengguna memberi akses
+     * kebijakan notifikasi; bila tidak, hanya notifikasi aplikasi sendiri
+     * yang dibisukan) sementara pengingat shalat wajib tetap berbunyi.
+     * Pengaturan jendela dalam menit sebelum/sesudah waktu wajib.
+     */
+    var khusyukEnabled by mutableStateOf(prefs.getBoolean("khusyuk", false))
+        private set
+    var khusyukMinutesBefore by mutableIntStateOf(prefs.getInt("khusyuk_before", 10))
+        private set
+    var khusyukMinutesAfter by mutableIntStateOf(prefs.getInt("khusyuk_after", 10))
+        private set
+
+    /**
+     * Sesi khusyuk yang sedang berjalan (ditulis receiver/manager lewat
+     * instance SettingsStore lain, jadi dibaca langsung dari prefs — bukan
+     * state Compose yang ter-cache per instance).
+     */
+    fun khusyukActiveUntil(): Long = prefs.getLong("khusyuk_until", 0L)
+    fun khusyukPreviousFilter(): Int = prefs.getInt("khusyuk_prev_filter", -1)
+    fun isKhusyukActive(now: Long = System.currentTimeMillis()): Boolean =
+        khusyukActiveUntil() > now
+
+    fun setKhusyukSession(untilMillis: Long, previousFilter: Int) {
+        prefs.edit()
+            .putLong("khusyuk_until", untilMillis)
+            .putInt("khusyuk_prev_filter", previousFilter)
+            .apply()
+    }
+
+    fun clearKhusyukSession() {
+        prefs.edit().remove("khusyuk_until").remove("khusyuk_prev_filter").apply()
+    }
+
+    /**
+     * Opt-in (bawaan mati): kunci aplikasi dengan biometrik/kredensial
+     * perangkat setiap aplikasi dibuka. Hanya boleh diaktifkan bila perangkat
+     * memang bisa mengautentikasi (diperiksa UI Pengaturan) agar tidak terkunci permanen.
+     */
+    var biometricEnabled by mutableStateOf(prefs.getBoolean("biometric", false))
+        private set
+
+    fun updateBiometricEnabled(enabled: Boolean) {
+        biometricEnabled = enabled
+        prefs.edit().putBoolean("biometric", enabled).apply()
+    }
+
+    /** Pola getar pengingat pilihan pengguna (bawaan STANDAR). */
+    var vibrationLevel by mutableStateOf(
+        runCatching {
+            VibrationLevel.valueOf(prefs.getString("vibrate_pattern", VibrationLevel.STANDARD.name)!!)
+        }.getOrDefault(VibrationLevel.STANDARD)
+    )
+        private set
+
+    fun updateVibrationLevel(level: VibrationLevel) {
+        vibrationLevel = level
+        prefs.edit().putString("vibrate_pattern", level.name).apply()
+    }
+
+    // --- Tasbih digital: dibaca langsung dari prefs (state dipakai antar-sesi) ---
+    fun tasbihCount(): Int = prefs.getInt("tasbih_count", 0)
+    fun tasbihRounds(): Int = prefs.getInt("tasbih_rounds", 0)
+    fun tasbihDzikir(): String? = prefs.getString("tasbih_dzikir", null)
+    fun tasbihTarget(): Int = prefs.getInt("tasbih_target", 99)
+
+    fun saveTasbih(count: Int, rounds: Int, dzikirKey: String, target: Int) {
+        prefs.edit()
+            .putInt("tasbih_count", count)
+            .putInt("tasbih_rounds", rounds)
+            .putString("tasbih_dzikir", dzikirKey)
+            .putInt("tasbih_target", target)
+            .apply()
+    }
+
     // Toggle per shalat wajib (key = PrayerKind.name)
     private val wajibState = mutableStateMapOfKinds(PrayerKind.entries.filter { it != PrayerKind.SUNRISE && it != PrayerKind.IMSAK })
     private val sunnahState = mutableStateMapOfSunnah()
@@ -285,6 +379,39 @@ class SettingsStore(context: Context) {
     fun setVibrate(enabled: Boolean) {
         vibrateEnabled = enabled
         prefs.edit().putBoolean("vibrate", enabled).apply()
+    }
+
+    fun updateAdhanEnabled(enabled: Boolean) {
+        adhanEnabled = enabled
+        prefs.edit().putBoolean("adhan", enabled).apply()
+    }
+
+    /** Menyimpan (atau menghapus, bila [uri] null) berkas adzan kustom pilihan pengguna. */
+    fun setCustomAdhan(uri: String?, name: String?) {
+        adhanCustomUri = uri
+        adhanCustomName = name
+        prefs.edit().apply {
+            if (uri.isNullOrBlank()) {
+                remove("adhan_custom_uri"); remove("adhan_custom_name")
+            } else {
+                putString("adhan_custom_uri", uri)
+                putString("adhan_custom_name", name)
+            }
+        }.apply()
+    }
+
+    fun updateKhusyukEnabled(enabled: Boolean) {
+        khusyukEnabled = enabled
+        prefs.edit().putBoolean("khusyuk", enabled).apply()
+    }
+
+    fun setKhusyukWindow(beforeMinutes: Int, afterMinutes: Int) {
+        khusyukMinutesBefore = beforeMinutes.coerceIn(0, 30)
+        khusyukMinutesAfter = afterMinutes.coerceIn(0, 30)
+        prefs.edit()
+            .putInt("khusyuk_before", khusyukMinutesBefore)
+            .putInt("khusyuk_after", khusyukMinutesAfter)
+            .apply()
     }
 
     fun setWajibEnabled(kind: PrayerKind, enabled: Boolean) {
