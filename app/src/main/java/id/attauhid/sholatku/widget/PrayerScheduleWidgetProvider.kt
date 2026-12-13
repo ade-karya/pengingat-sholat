@@ -18,8 +18,8 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * Widget jadwal: lima shalat wajib hari ini. Baris berikutnya disorot emas
- * berawalan “▸”, baris yang sudah lewat diredupkan.
+ * Widget jadwal: lima shalat wajib hari ini. Baris berikutnya disorot biru
+ * muda berawalan “▸”, baris yang sudah lewat diredupkan.
  */
 class PrayerScheduleWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -33,8 +33,8 @@ class PrayerScheduleWidgetProvider : AppWidgetProvider() {
         private val TIME_IDS = intArrayOf(
             R.id.ws_time_0, R.id.ws_time_1, R.id.ws_time_2, R.id.ws_time_3, R.id.ws_time_4,
         )
-        private val COLOR_NEXT = Color.parseColor("#F0D48A")
-        private val COLOR_PAST = Color.parseColor("#9FB3A8")
+        private val COLOR_NEXT = Color.parseColor("#8FE3FF")
+        private val COLOR_PAST = Color.parseColor("#A8C4DC")
         private val COLOR_NORMAL = Color.WHITE
 
         fun updateAll(context: Context) {

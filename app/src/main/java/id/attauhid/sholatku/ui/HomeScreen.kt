@@ -2293,6 +2293,7 @@ private fun NextPrayerHero(
 
 @Composable
 private fun HeroDietRing(progress: Float, remaining: String) {
+    val arcColor = MaterialTheme.colorScheme.primary
     Box(Modifier.size(108.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val stroke = 6.dp.toPx()
@@ -2315,7 +2316,7 @@ private fun HeroDietRing(progress: Float, remaining: String) {
                 ),
             )
             drawArc(
-                color = Color(0xFF2633C5),
+                color = arcColor,
                 startAngle = 140f,
                 sweepAngle = 220f * progress.coerceIn(0f, 1f),
                 useCenter = false,
