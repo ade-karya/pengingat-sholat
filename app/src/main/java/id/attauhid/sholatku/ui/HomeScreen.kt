@@ -99,6 +99,17 @@ import id.attauhid.sholatku.data.DayProgress
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressStore
+import id.attauhid.sholatku.data.ProgressRules
+import id.attauhid.sholatku.data.Achievement
+import id.attauhid.sholatku.data.Dalil
+import id.attauhid.sholatku.data.DalilData
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import id.attauhid.sholatku.data.Reminder
 import id.attauhid.sholatku.data.ReminderKind
 import id.attauhid.sholatku.data.ScheduleBuilder
@@ -176,10 +187,17 @@ fun HomeScreen(
     val streak = progress.streak(dayKey)
     val week = progress.lastSevenDays(dayStart, tz)
     val totalXp = progress.totalXp()
+    val totalGems = progress.totalGems()
     val levelInfo = XpRules.levelFor(totalXp)
     val mosqueNames = ProgressStore.WAJIB.associateWith { progress.mosqueNameFor(dayKey, it) }
     val xpByKind = ProgressStore.WAJIB.associateWith { progress.xpFor(dayKey, it) }
     val amalanToday = remember(dayStart, tz) { AmalanInfo.visibleForDay(dayStart, tz) }
+    val todayXp = progress.todayXp(dayKey)
+    val questAmalanId = ProgressRules.dailyQuestAmalanId(dayKey, amalanToday.map { it.id })
+    val questAmalan = amalanToday.firstOrNull { it.id == questAmalanId }
+    val questAmalanDone = questAmalanId != null && progress.isAmalanDone(dayKey, questAmalanId)
+    val questsDone = ProgressRules.questsComplete(todayXp, completedCount, questAmalanDone)
+    val dailyDalil = DalilData.all[dayKey.hashCode().mod(DalilData.all.size)]
     val amalanDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
 
     var selected by remember { mutableStateOf<Reminder?>(null) }
@@ -187,6 +205,8 @@ fun HomeScreen(
     var showStreakInfo by remember { mutableStateOf(false) }
     var showAkhirat by rememberSaveable { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
+    var flySeed by remember { mutableStateOf(0) }
+    var flyAmount by remember { mutableStateOf(0) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
 
@@ -209,10 +229,20 @@ fun HomeScreen(
         val wasComplete = progress.completedCount(dayKey)
         if (progress.isDone(dayKey, kind)) {
             progress.undoDone(dayKey, kind)
-            feedback = Feedback("Catatan ${labelFor(kind, isFriday)} dibatalkan.", positive = false)
+            feedback = Feedback(
+                "Catatan ${labelFor(kind, isFriday)} dibatalkan. ${coachLine(progress.completedCount(dayKey))}",
+                positive = false,
+            )
         } else {
             progress.markDone(dayKey, kind)
             val gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MANUAL)
+            val gemsGained = progress.syncGemsFromXp(
+                dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
+            )
+            if (gemsGained > 0) {
+                flyAmount = gemsGained
+                flySeed++
+            }
             val nowComplete = progress.completedCount(dayKey)
             if (nowComplete > wasComplete) {
                 val celebrated = progress.celebrateIfComplete(dayKey)
@@ -221,6 +251,7 @@ fun HomeScreen(
                     buildString {
                         append("Alhamdulillah, ${labelFor(kind, isFriday)} tercatat.")
                         if (gained > 0) append(" +$gained XP.")
+                        if (gemsGained > 0) append(" +$gemsGained permata.")
                         if (celebrated) append(" Bonus lengkap +${ProgressStore.XP_DAILY_BONUS} XP!")
                     }
                 )
@@ -238,10 +269,20 @@ fun HomeScreen(
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         if (done) {
             progress.undoAmalanDone(dayKey, item.id)
-            feedback = Feedback("Catatan ${item.title} dibatalkan.", positive = false)
+            feedback = Feedback(
+                "Catatan ${item.title} dibatalkan. ${coachLine(progress.completedAmalanCount(dayKey))}",
+                positive = false,
+            )
         } else {
             progress.markAmalanDone(dayKey, item.id)
             val gained = progress.awardAmalanXp(dayKey, item.id, item.xp)
+            val gemsGained = progress.syncGemsFromXp(
+                dayKey, item.id, progress.xpForAmalan(dayKey, item.id), if (isFriday) 2 else 1
+            )
+            if (gemsGained > 0) {
+                flyAmount = gemsGained
+                flySeed++
+            }
             val nowDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
             val allAmalan = amalanToday.isNotEmpty() && nowDone == amalanToday.size
             if (allAmalan && progress.completedCount(dayKey) >= ProgressStore.WAJIB.size) {
@@ -251,9 +292,20 @@ fun HomeScreen(
                 buildString {
                     append("Alhamdulillah, ${item.title} tercatat.")
                     if (gained > 0) append(" +$gained XP.")
+                    if (gemsGained > 0) append(" +$gemsGained permata.")
                     if (allAmalan) append(" Semua amalan hari ini lengkap.")
                 }
             )
+        }
+    }
+
+    fun claimChest() {
+        val gained = progress.claimChest(questsDone, dayKey)
+        if (gained > 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            flyAmount = gained
+            flySeed++
+            feedback = Feedback("Alhamdulillah, peti permata dibuka: +$gained permata.")
         }
     }
 
@@ -276,8 +328,15 @@ fun HomeScreen(
             val result = MosqueCheck.checkNow(context, kind, dayStart)
             mosqueChecking = false
             if (result.celebratedNow) celebrateKey++
+            val gemsGained = progress.syncGemsFromXp(
+                dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
+            )
+            if (gemsGained > 0) {
+                flyAmount = gemsGained
+                flySeed++
+            }
             feedback = Feedback(
-                result.message,
+                if (gemsGained > 0) "${result.message} +$gemsGained permata." else result.message,
                 positive = result.atMosque || result.xpGained > 0,
             )
         }
@@ -306,6 +365,7 @@ fun HomeScreen(
                     autoLocation = store.autoLocation,
                     streak = streak,
                     xp = totalXp,
+                    gems = totalGems,
                     onStreakClick = { showStreakInfo = true },
                     onOpenSettings = onOpenSettings,
                 )
@@ -373,6 +433,25 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                DailyQuestCard(
+                    todayXp = todayXp,
+                    fardhuCount = completedCount,
+                    questAmalanTitle = questAmalan?.title,
+                    questAmalanDone = questAmalanDone,
+                    chestClaimed = progress.chestClaimed(dayKey),
+                    isFriday = isFriday,
+                    onClaimChest = { claimChest() },
+                )
+            }
+
+            item {
+                DalilHariIniCard(
+                    dalil = dailyDalil,
+                    onOpenDalil = onOpenDalil,
+                )
             }
 
             item {
@@ -453,6 +532,7 @@ fun HomeScreen(
                 }
             }
         }
+        FlyGain(seed = flySeed, amount = flyAmount)
     }
 
     if (showStreakInfo) {
@@ -470,7 +550,10 @@ fun HomeScreen(
             },
             title = { Text("Rangkaian & progres", style = MaterialTheme.typography.headlineSmall) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
                         "Pemain: dirimu di dunia nyata. Rangkaian = hari dengan minimal satu shalat tercatat.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -514,8 +597,41 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     NextLevelPath(currentLevel = levelInfo.level)
+                    LeagueRow(weeklyXp = progress.weeklyXp(dayKey))
+                    MonthlyGoalRow(monthlyAmalan = progress.monthlyAmalanCount(dayKey))
+                    StreakCalendar(
+                        month = YearMonth.from(LocalDate.parse(dayKey)),
+                        today = LocalDate.parse(dayKey),
+                        isActive = { progress.dayActive(it.toString()) },
+                        isFrozen = { progress.isFrozen(it.toString()) },
+                    )
+                    AchievementsRow(
+                        achievements = ProgressRules.achievements(
+                            totalPrayers = progress.totalCompleted(),
+                            totalAmalan = progress.totalAmalanCompleted(),
+                            totalXp = totalXp,
+                            bestStreak = progress.bestStreak(),
+                        )
+                    )
+                    val yesterdayKey = LocalDate.parse(dayKey).minusDays(1).toString()
+                    if (ProgressRules.canFreeze(progress.dayActive(yesterdayKey), progress.streak(yesterdayKey), totalGems)) {
+                        ChunkyButton(
+                            text = "Bekukan kemarin • ${ProgressStore.FREEZE_COST} permata",
+                            onClick = {
+                                if (progress.freezeYesterday(dayKey)) {
+                                    feedback = Feedback("Rangkaian dilindungi — kemarin dihitung beku.")
+                                }
+                            },
+                            containerColor = MacawBlue,
+                        )
+                        Text(
+                            "Kemarin dihitung aktif agar rangkaian tidak putus. Permata berkurang ${ProgressStore.FREEZE_COST} (progres aplikasi, bukan pahala).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     InfoNote(
-                        "XP hanya penanda progres aplikasi, bukan pahala. Masuk surga adalah " +
+                        "XP & permata hanya penanda progres aplikasi, bukan pahala. Masuk surga adalah " +
                             "rahmat Allah; derajatnya sesuai amal yang diterima."
                     )
                     InfoNote(
@@ -1111,6 +1227,7 @@ private fun HomeTopBar(
     autoLocation: Boolean,
     streak: Int,
     xp: Int,
+    gems: Int,
     onStreakClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -1168,6 +1285,8 @@ private fun HomeTopBar(
             StreakBadge(days = streak, onClick = onStreakClick)
             Spacer(Modifier.height(6.dp))
             XpBadge(xp = xp, onClick = onStreakClick)
+            Spacer(Modifier.height(6.dp))
+            GemsBadge(gems = gems, onClick = onStreakClick)
         }
         Spacer(Modifier.width(8.dp))
         Surface(
@@ -1725,14 +1844,15 @@ private fun NextLevelPath(currentLevel: Int) {
     upcoming.forEach { milestone ->
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val nodeAccent = levelAccent(milestone.level)
             GameBadge(
                 resId = if (milestone.level == XpRules.milestones.last().level) {
                     R.drawable.game_trophy
                 } else {
                     R.drawable.game_medal
                 },
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.26f),
+                container = nodeAccent.copy(alpha = 0.16f),
+                borderColor = nodeAccent.copy(alpha = 0.45f),
                 size = 32.dp,
             )
             Spacer(Modifier.width(8.dp))
@@ -1819,6 +1939,14 @@ private fun PrayerMissionRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(6.dp))
+                    if (done && !mosqueName.isNullOrBlank()) {
+                        GameArt(
+                            resId = R.drawable.game_star,
+                            modifier = Modifier.size(17.dp),
+                            contentDescription = "Di masjid",
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     if (isNext && !done) {
                         Tag(
                             "BERIKUTNYA",
@@ -1984,6 +2112,502 @@ private fun MiniDayBar(active: Boolean, color: Color) {
 }
 
 @Composable
+private fun FlyGain(seed: Int, amount: Int) {
+    if (seed == 0 || amount <= 0) return
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(seed) {
+        go = false
+        go = true
+    }
+    val t by animateFloatAsState(
+        targetValue = if (go) 1f else 0f,
+        animationSpec = tween(750),
+        label = "flyGain",
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.graphicsLayer {
+                translationY = -150.dp.toPx() * t
+                alpha = 1f - t
+                scaleX = 1f + 0.25f * t
+                scaleY = 1f + 0.25f * t
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GameArt(
+                resId = R.drawable.game_gem,
+                modifier = Modifier.size(26.dp),
+                contentDescription = "Permata",
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "+$amount",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black,
+                color = BeeInk,
+            )
+        }
+    }
+}
+
+private fun coachLine(seed: Int): String = listOf(
+    "Tidak apa-apa — mulai lagi dari yang ini.",
+    "Satu langkah kecil tetap berarti.",
+    "Pelan-pelan, yang penting berlanjut.",
+    "Yang terlewat biarlah; lanjutkan yang berikutnya.",
+)[seed.mod(4)]
+
+@Composable
+internal fun DailyQuestCard(
+    todayXp: Int,
+    fardhuCount: Int,
+    questAmalanTitle: String?,
+    questAmalanDone: Boolean,
+    chestClaimed: Boolean,
+    isFriday: Boolean,
+    onClaimChest: () -> Unit,
+) {
+    val xpDone = todayXp >= ProgressRules.QUEST_XP_TARGET
+    val fardhuDone = fardhuCount >= ProgressRules.QUEST_FARDHU_TARGET
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_target,
+                container = MacawBlue.copy(alpha = 0.14f),
+                borderColor = MacawBlue.copy(alpha = 0.35f),
+                size = 48.dp,
+                contentDescription = "Misi harian",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Misi harian",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Selesaikan ketiganya untuk membuka peti permata.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (isFriday) {
+                Tag(
+                    "JUMAT ×2",
+                    container = BeeSoft,
+                    contentColor = BeeInk,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        QuestRow(
+            title = "Kumpulkan ${ProgressRules.QUEST_XP_TARGET} XP hari ini",
+            progress = todayXp.toFloat() / ProgressRules.QUEST_XP_TARGET,
+            done = xpDone,
+            accent = LeafGreen,
+        )
+        QuestRow(
+            title = "Catat kelima shalat fardhu",
+            progress = fardhuCount.toFloat() / ProgressRules.QUEST_FARDHU_TARGET,
+            done = fardhuDone,
+            accent = MacawBlue,
+        )
+        if (questAmalanTitle != null) {
+            QuestRow(
+                title = "Amalan: $questAmalanTitle",
+                progress = if (questAmalanDone) 1f else 0f,
+                done = questAmalanDone,
+                accent = BeetlePurple,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        ChestCard(
+            questsComplete = ProgressRules.questsComplete(todayXp, fardhuCount, questAmalanDone),
+            claimed = chestClaimed,
+            onClaim = onClaimChest,
+        )
+    }
+}
+
+@Composable
+private fun QuestRow(
+    title: String,
+    progress: Float,
+    done: Boolean,
+    accent: Color,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GameBadge(
+            resId = if (done) R.drawable.game_medal else R.drawable.game_target,
+            container = accent.copy(alpha = 0.14f),
+            borderColor = accent.copy(alpha = 0.35f),
+            size = 36.dp,
+            contentDescription = title,
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(progress.coerceIn(0.03f, 1f)).height(10.dp)
+                        .clip(CircleShape).background(accent)
+                )
+            }
+        }
+        if (done) {
+            Spacer(Modifier.width(6.dp))
+            GameArt(
+                resId = R.drawable.game_star,
+                modifier = Modifier.size(20.dp),
+                contentDescription = "Selesai",
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+internal fun StreakCalendar(
+    month: YearMonth,
+    today: LocalDate,
+    isActive: (LocalDate) -> Boolean,
+    isFrozen: (LocalDate) -> Boolean,
+) {
+    val cells = ProgressRules.monthCells(month.year, month.monthValue)
+    Column {
+        Text(
+            month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("id", "ID"))),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row {
+            listOf("S", "S", "R", "K", "J", "S", "M").forEach { label ->
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        cells.chunked(7).forEach { week ->
+            Row {
+                week.forEach { cell ->
+                    Box(
+                        Modifier.weight(1f).aspectRatio(1f).padding(1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (cell != null) {
+                            val frozen = isFrozen(cell)
+                            val active = isActive(cell)
+                            @Suppress("UNUSED_EXPRESSION")
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            frozen -> MacawBlue.copy(alpha = 0.25f)
+                                            active -> MaterialTheme.colorScheme.primary
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .then(
+                                        if (cell == today) {
+                                            Modifier.border(2.dp, BeeGold, CircleShape)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${cell.dayOfMonth}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = when {
+                                        active && !frozen -> MaterialTheme.colorScheme.onPrimary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeagueRow(weeklyXp: Int) {
+    val league = ProgressRules.leagueFor(weeklyXp)
+    val accent = when (league.name) {
+        "Perunggu" -> Color(0xFFCD7900)
+        "Perak" -> Color(0xFFAFAFAF)
+        "Emas" -> BeeGold
+        "Platinum" -> PeacockTeal
+        "Berlian" -> MacawBlue
+        else -> BeetlePurple
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GameBadge(
+            resId = R.drawable.game_medal,
+            container = accent.copy(alpha = 0.16f),
+            borderColor = accent.copy(alpha = 0.45f),
+            size = 36.dp,
+            contentDescription = "Liga ${league.name}",
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Liga ${league.name}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                if (league.nextName != null) {
+                    "${league.weeklyXp} XP minggu ini • ${league.xpToNext} lagi ke ${league.nextName}"
+                } else {
+                    "${league.weeklyXp} XP minggu ini — liga tertinggi!"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DalilHariIniCard(
+    dalil: Dalil,
+    onOpenDalil: () -> Unit,
+) {
+    val content = MaterialTheme.colorScheme.onTertiaryContainer
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+        shadowColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+        onClick = onOpenDalil,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_quran,
+                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                size = 44.dp,
+                contentDescription = "Dalil hari ini",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "DALIL HARI INI",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = content.copy(alpha = 0.72f),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    dalil.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    dalil.translation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    dalil.source,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = content.copy(alpha = 0.65f),
+                )
+            }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyGoalRow(monthlyAmalan: Int) {
+    val target = ProgressRules.MONTHLY_AMALAN_TARGET
+    val fraction = (monthlyAmalan.toFloat() / target).coerceIn(0f, 1f)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameArt(
+                resId = R.drawable.game_calendar,
+                modifier = Modifier.size(18.dp),
+                contentDescription = "Tantangan bulanan",
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (monthlyAmalan >= target) {
+                    "Tantangan bulan ini tercapai: $monthlyAmalan amalan!"
+                } else {
+                    "Amalan bulan ini: $monthlyAmalan • target $target"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                Modifier.fillMaxWidth(fraction.coerceAtLeast(0.03f)).height(10.dp)
+                    .clip(CircleShape).background(LeafGreen)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AchievementsRow(achievements: List<Achievement>) {
+    Column {
+        Text(
+            "Lencana pencapaian",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            achievements.forEach { achievement ->
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.graphicsLayer(alpha = if (achievement.unlocked) 1f else 0.35f)) {
+                        GameBadge(
+                            resId = when (achievement.id) {
+                                "first" -> R.drawable.game_medal
+                                "weekfull" -> R.drawable.game_star
+                                "streak7" -> R.drawable.game_fire
+                                "streak30" -> R.drawable.game_trophy
+                                "amalan25" -> R.drawable.game_sparkles
+                                else -> R.drawable.game_gem
+                            },
+                            container = if (achievement.unlocked) BeeSoft else MaterialTheme.colorScheme.surfaceVariant,
+                            borderColor = if (achievement.unlocked) BeeGold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+                            size = 40.dp,
+                            contentDescription = achievement.name,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        achievement.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        color = if (achievement.unlocked) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChestCard(
+    questsComplete: Boolean,
+    claimed: Boolean,
+    onClaim: () -> Unit,
+) {
+    val ready = ProgressRules.canClaimChest(questsComplete, claimed)
+    ChunkyCard(
+        containerColor = when {
+            claimed -> MaterialTheme.colorScheme.primaryContainer
+            ready -> BeeSoft
+            else -> MaterialTheme.colorScheme.surface
+        },
+        borderColor = when {
+            claimed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+            ready -> BeeGold
+            else -> MaterialTheme.colorScheme.outlineVariant
+        },
+        shadowColor = if (ready) BeeGold.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+        contentPadding = PaddingValues(14.dp),
+        onClick = if (ready) onClaim else null,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = when {
+                    claimed -> R.drawable.game_medal
+                    ready -> R.drawable.game_trophy
+                    else -> R.drawable.game_lock
+                },
+                container = BeeGold.copy(alpha = if (ready) 0.28f else 0.12f),
+                borderColor = BeeGold.copy(alpha = 0.40f),
+                size = 46.dp,
+                contentDescription = "Peti harian",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Peti permata harian",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    when {
+                        claimed -> "Sudah dibuka hari ini. +${ProgressStore.CHEST_GEMS} permata."
+                        ready -> "Siap dibuka! Ketuk untuk +${ProgressStore.CHEST_GEMS} permata."
+                        else -> "Selesaikan ketiga misi harian untuk membuka peti."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (ready) {
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = BeeInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AmalanCard(
     items: List<Amalan>,
     now: Long,
@@ -2094,7 +2718,7 @@ private fun AmalanCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "XP = progres aplikasi, bukan pahala.",
+            "XP & permata = progres aplikasi, bukan pahala.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -2263,12 +2887,22 @@ private fun AmalanRow(
 }
 
 @Composable
+private fun levelAccent(level: Int): Color = when ((level - 1).mod(7)) {
+    0 -> LeafGreen
+    1 -> MacawBlue
+    2 -> BeetlePurple
+    3 -> PeacockTeal
+    4 -> FoxOrange
+    5 -> CardinalRed
+    else -> BeeGold
+}
+
 private fun amalanAccent(period: AmalanPeriod): Color = when (period) {
-    AmalanPeriod.PAGI -> MaterialTheme.colorScheme.secondary
-    AmalanPeriod.SIANG -> MaterialTheme.colorScheme.primary
-    AmalanPeriod.SORE -> Coral
-    AmalanPeriod.MALAM -> MaterialTheme.colorScheme.tertiary
-    AmalanPeriod.KAPAN_SAJA -> MaterialTheme.colorScheme.primary
+    AmalanPeriod.PAGI -> BeeGold
+    AmalanPeriod.SIANG -> FoxOrange
+    AmalanPeriod.SORE -> CardinalRed
+    AmalanPeriod.MALAM -> BeetlePurple
+    AmalanPeriod.KAPAN_SAJA -> PeacockTeal
 }
 
 private fun amalanArt(item: Amalan): Int = when (item.id) {

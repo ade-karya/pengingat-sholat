@@ -223,5 +223,5 @@ object SurgaInfo {
         "Nama-nama taman surga di atas disebut Al-Qur'an. Aplikasi tidak menetapkan urutan derajat di antara nama-nama itu; yang disebut paling tinggi secara sahih adalah Firdaus."
 
     const val XP_NOTE =
-        "XP hanya progres aplikasi, bukan pahala. Masuk surga adalah rahmat Allah; derajatnya sesuai amal yang diterima, bukan XP."
+        "XP & permata hanya progres aplikasi, bukan pahala. Masuk surga adalah rahmat Allah; derajatnya sesuai amal yang diterima, bukan XP."
 }

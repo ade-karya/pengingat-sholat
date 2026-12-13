@@ -181,6 +181,11 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
+  tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
+  peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,
+  tantangan bulanan, lencana pencapaian, dalil harian, animasi permata terbang, pesan penyemangat,
+  bonus permata Jumat ×2, crown masjid, palet juicy terukur, dan metrik tombol 56dp/radius 16dp.
 - **v1.4.1** — ikon launcher baru: siluet masjid emas di atas gradien emerald dengan sabit emas
   (adaptive icon + lapisan monochrome untuk themed icon). Aset dari Material Symbols (Apache-2.0)
   dan OpenMoji (CC BY-SA 4.0), diwarnai ulang.

@@ -132,9 +132,9 @@ fun ChunkyButton(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     enabled: Boolean = true,
-    height: Dp = 54.dp,
+    height: Dp = 56.dp,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     val shadow = if (enabled) containerColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
     Box(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Box(
@@ -409,6 +409,69 @@ fun XpBadge(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             border = BorderStroke(2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
+            tonalElevation = 0.dp,
+        ) { content() }
+    }
+}
+
+/** Lencana permata — mata uang progres aplikasi (bukan pahala), tanpa peringkat. */
+@Composable
+fun GemsBadge(
+    gems: Int,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(gems) {
+        if (gems > 0) {
+            pulse.animateTo(1.18f, tween(110))
+            pulse.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+        }
+    }
+    val content: @Composable () -> Unit = {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GameArt(
+                resId = R.drawable.game_gem,
+                modifier = Modifier.size(18.dp),
+                contentDescription = "Permata",
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "$gems",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Black,
+                color = BeeInk,
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                "permata",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = BeeInk.copy(alpha = 0.65f),
+            )
+        }
+    }
+    val common = modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = common,
+            shape = CircleShape,
+            color = BeeSoft,
+            contentColor = BeeInk,
+            border = BorderStroke(2.dp, BeeGold.copy(alpha = 0.55f)),
+            tonalElevation = 0.dp,
+        ) { content() }
+    } else {
+        Surface(
+            modifier = common,
+            shape = CircleShape,
+            color = BeeSoft,
+            contentColor = BeeInk,
+            border = BorderStroke(2.dp, BeeGold.copy(alpha = 0.55f)),
             tonalElevation = 0.dp,
         ) { content() }
     }

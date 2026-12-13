@@ -40,6 +40,9 @@ class ProgressStore(context: Context) {
     private val dailyBonus = mutableStateMapOf<String, Int>()
     private val amalanDone = mutableStateMapOf<String, Boolean>()
     private val amalanXp = mutableStateMapOf<String, Int>()
+    private val gemsByKey = mutableStateMapOf<String, Int>()
+    private val frozenByKey = mutableStateMapOf<String, Boolean>()
+    private var gemsSpent by mutableIntStateOf(0)
 
     var revision by mutableIntStateOf(0)
         private set
@@ -68,6 +71,13 @@ class ProgressStore(context: Context) {
                 key.startsWith(AMALAN_XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
                     amalanXp[key.removePrefix(AMALAN_XP_PREFIX)] = it
                 }
+                key.startsWith(GEMS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                    gemsByKey[key.removePrefix(GEMS_PREFIX)] = it
+                }
+                key.startsWith(FROZEN_PREFIX) -> if (value == true) {
+                    frozenByKey[key.removePrefix(FROZEN_PREFIX)] = true
+                }
+                key == GEMS_SPENT_KEY -> (value as? Number)?.toInt()?.let { gemsSpent = it }
             }
         }
     }
@@ -129,9 +139,11 @@ class ProgressStore(context: Context) {
         if (amalanDone[k] != true && k !in amalanXp) return
         amalanDone.remove(k)
         amalanXp.remove(k)
+        gemsByKey.remove(k)
         prefs.edit()
             .remove(AMALAN_DONE_PREFIX + k)
             .remove(AMALAN_XP_PREFIX + k)
+            .remove(GEMS_PREFIX + k)
             .apply()
         revision++
     }
@@ -150,10 +162,12 @@ class ProgressStore(context: Context) {
         done[k] = false
         xpByKey.remove(k)
         mosqueByKey.remove(k)
+        gemsByKey.remove(k)
         prefs.edit()
             .remove(DONE_PREFIX + k)
             .remove(XP_PREFIX + k)
             .remove(MOSQUE_PREFIX + k)
+            .remove(GEMS_PREFIX + k)
             .apply()
         revision++
     }
@@ -187,6 +201,125 @@ class ProgressStore(context: Context) {
         prefs.edit().putInt(AMALAN_XP_PREFIX + k, points).apply()
         revision++
         return points - current
+    }
+
+    // ------------------------------------------------------------ Permata
+    // Mata uang progres aplikasi (bukan pahala): diperoleh dari XP yang
+    // tercatat, idempoten seperti XP, dan tidak pernah berkurang karena
+    // hukuman — hanya bertambah dari amal yang dicatat dan peti harian.
+
+    fun gemsForKey(dayKey: String, scope: String): Int {
+        revision
+        return gemsByKey["$dayKey|$scope"] ?: 0
+    }
+
+    fun totalGems(): Int {
+        revision
+        return (gemsByKey.values.sum() - gemsSpent).coerceAtLeast(0)
+    }
+
+    /** Kurangi saldo permata (mis. untuk membekukan rangkaian). */
+    fun spendGems(points: Int): Boolean {
+        if (points <= 0 || totalGems() < points) return false
+        gemsSpent += points
+        prefs.edit().putInt(GEMS_SPENT_KEY, gemsSpent).apply()
+        revision++
+        return true
+    }
+
+    /** Selaraskan permata untuk satu kunci dengan total XP-nya (XP/5). */
+    fun syncGemsFromXp(dayKey: String, scope: String, xpTotalForKey: Int, multiplier: Int = 1): Int {
+        val target = ProgressRules.gemsForXp(xpTotalForKey) * multiplier.coerceAtLeast(1)
+        val k = "$dayKey|$scope"
+        val current = gemsByKey[k] ?: 0
+        if (target <= current) return 0
+        gemsByKey[k] = target
+        prefs.edit().putInt(GEMS_PREFIX + k, target).apply()
+        revision++
+        return target - current
+    }
+
+    /** Beri permata langsung (dipakai peti harian). Mengembalikan delta. */
+    fun awardGems(dayKey: String, scope: String, points: Int): Int {
+        val k = "$dayKey|$scope"
+        val current = gemsByKey[k] ?: 0
+        if (points <= current) return 0
+        gemsByKey[k] = points
+        prefs.edit().putInt(GEMS_PREFIX + k, points).apply()
+        revision++
+        return points - current
+    }
+
+    fun chestClaimed(dayKey: String): Boolean {
+        revision
+        return gemsByKey["$dayKey|chest"] != null
+    }
+
+    /** XP hari ini (fardhu + amalan + bonus harian) untuk misi harian. */
+    fun todayXp(dayKey: String): Int {
+        revision
+        val prefix = "$dayKey|"
+        return xpByKey.filterKeys { it.startsWith(prefix) }.values.sum() +
+            amalanXp.filterKeys { it.startsWith(prefix) }.values.sum() +
+            (dailyBonus[dayKey] ?: 0)
+    }
+
+    /** XP tujuh hari terakhir termasuk hari ini, untuk liga personal. */
+    fun weeklyXp(todayKey: String): Int {
+        revision
+        val today = runCatching { LocalDate.parse(todayKey) }.getOrNull() ?: return 0
+        return (0..6).sumOf { todayXp(today.minusDays(it.toLong()).toString()) }
+    }
+
+    /** Jumlah amalan tercatat pada bulan yang sama dengan [todayKey]. */
+    fun monthlyAmalanCount(todayKey: String): Int {
+        revision
+        val ym = todayKey.take(7)
+        return amalanDone.count { it.value && it.key.startsWith(ym) }
+    }
+
+    /** Rangkaian terpanjang yang pernah dicapai (termasuk hari beku). */
+    fun bestStreak(): Int {
+        revision
+        val active = done.asSequence()
+            .filter { it.value }
+            .map { it.key.substringBefore('|') }
+            .toHashSet()
+        active += frozenByKey.keys
+        return ProgressRules.bestStreak(active)
+    }
+
+    fun isFrozen(dayKey: String): Boolean {
+        revision
+        return frozenByKey[dayKey] == true
+    }
+
+    /** Hari itu terhitung aktif bila ada shalat tercatat atau dibekukan. */
+    fun dayActive(dayKey: String): Boolean {
+        revision
+        return completedCount(dayKey) > 0 || frozenByKey[dayKey] == true
+    }
+
+    /**
+     * Bekukan kemarin dengan permata agar rangkaian tidak putus karena satu
+     * hari yang terlewat (mis. sakit/perjalanan). Sekali per hari beku.
+     */
+    fun freezeYesterday(todayKey: String): Boolean {
+        val today = runCatching { LocalDate.parse(todayKey) }.getOrNull() ?: return false
+        val yesterday = today.minusDays(1).toString()
+        val aliveBeforeYesterday = streak(yesterday)
+        if (!ProgressRules.canFreeze(dayActive(yesterday), aliveBeforeYesterday, totalGems())) return false
+        if (!spendGems(FREEZE_COST)) return false
+        frozenByKey[yesterday] = true
+        prefs.edit().putBoolean(FROZEN_PREFIX + yesterday, true).apply()
+        revision++
+        return true
+    }
+
+    /** Buka peti harian: semua misi harian selesai dan belum diklaim hari ini. */
+    fun claimChest(questsComplete: Boolean, dayKey: String): Int {
+        if (!ProgressRules.canClaimChest(questsComplete, chestClaimed(dayKey))) return 0
+        return awardGems(dayKey, "chest", CHEST_GEMS)
     }
 
     fun mosqueNameFor(dayKey: String, kind: PrayerKind): String? {
@@ -226,7 +359,8 @@ class ProgressStore(context: Context) {
         if (k !in xpByKey && k !in mosqueByKey) return
         xpByKey.remove(k)
         mosqueByKey.remove(k)
-        prefs.edit().remove(XP_PREFIX + k).remove(MOSQUE_PREFIX + k).apply()
+        gemsByKey.remove(k)
+        prefs.edit().remove(XP_PREFIX + k).remove(MOSQUE_PREFIX + k).remove(GEMS_PREFIX + k).apply()
         revision++
     }
 
@@ -243,11 +377,15 @@ class ProgressStore(context: Context) {
         if (completedCount(dayKey) < WAJIB.size) return false
         if (celebrated[dayKey] == true) return false
         celebrated[dayKey] = true
-        if (dayKey !in dailyBonus) dailyBonus[dayKey] = XP_DAILY_BONUS
-        prefs.edit()
-            .putBoolean(CELEBRATED_PREFIX + dayKey, true)
-            .putInt(BONUS_PREFIX + dayKey, XP_DAILY_BONUS)
-            .apply()
+        val editor = prefs.edit().putBoolean(CELEBRATED_PREFIX + dayKey, true)
+        if (dayKey !in dailyBonus) {
+            dailyBonus[dayKey] = XP_DAILY_BONUS
+            val dailyGems = ProgressRules.gemsForXp(XP_DAILY_BONUS)
+            gemsByKey["$dayKey|daily"] = dailyGems
+            editor.putInt(BONUS_PREFIX + dayKey, XP_DAILY_BONUS)
+                .putInt(GEMS_PREFIX + "$dayKey|daily", dailyGems)
+        }
+        editor.apply()
         revision++
         return true
     }
@@ -258,6 +396,7 @@ class ProgressStore(context: Context) {
             .filter { it.value }
             .map { it.key.substringBefore('|') }
             .toHashSet()
+        activeDays += frozenByKey.keys
         return ProgressRules.streak(activeDays, todayKey)
     }
 
@@ -301,11 +440,20 @@ class ProgressStore(context: Context) {
         private const val BONUS_PREFIX = "bonus_"
         private const val AMALAN_DONE_PREFIX = "amalan_done_"
         private const val AMALAN_XP_PREFIX = "amalan_xp_"
+        private const val GEMS_PREFIX = "gems_"
+        private const val FROZEN_PREFIX = "frozen_"
+        private const val GEMS_SPENT_KEY = "gems_spent_total"
 
         /** Nilai satu cek manual, deteksi di masjid, dan bonus melengkapi 5/5. */
         const val XP_MANUAL = 10
         const val XP_MOSQUE = 25
         const val XP_DAILY_BONUS = 20
+
+        /** Peti harian: isi permata di dalamnya (dibuka setelah misi selesai). */
+        const val CHEST_GEMS = 25
+
+        /** Harga satu pembekuan rangkaian (hari kemarin) dalam permata. */
+        const val FREEZE_COST = 10
 
         fun dayKey(dayStart: Long, timeZone: TimeZone): String {
             val cal = Calendar.getInstance(timeZone).apply { timeInMillis = dayStart }
@@ -379,6 +527,21 @@ object XpRules {
     }
 }
 
+/** Satu lencana pencapaian; [unlocked] dihitung dari total catatan. */
+data class Achievement(
+    val id: String,
+    val name: String,
+    val unlocked: Boolean,
+)
+
+/** Liga personal mingguan (murni penanda diri sendiri, tanpa peringkat orang lain). */
+data class LeagueInfo(
+    val name: String,
+    val weeklyXp: Int,
+    val nextName: String?,
+    val xpToNext: Int,
+)
+
 /** Logika murni agar bisa diuji tanpa Android. */
 object ProgressRules {
     fun streak(activeDays: Set<String>, todayKey: String): Int {
@@ -390,5 +553,99 @@ object ProgressRules {
             date = date.minusDays(1)
         }
         return count
+    }
+
+    /** Permata dari XP satu kunci: 10 XP -> 2, 25 XP -> 5. */
+    fun gemsForXp(xp: Int): Int = xp.coerceAtLeast(0) / 5
+
+    /** Target misi harian: XP hari ini dan kelima shalat fardhu. */
+    const val QUEST_XP_TARGET = 30
+    const val QUEST_FARDHU_TARGET = 5
+
+    /** Peti harian bisa dibuka bila semua misi selesai dan belum diklaim. */
+    fun canClaimChest(questsComplete: Boolean, alreadyClaimed: Boolean): Boolean =
+        questsComplete && !alreadyClaimed
+
+    fun questsComplete(todayXp: Int, fardhuCount: Int, questAmalanDone: Boolean): Boolean =
+        todayXp >= QUEST_XP_TARGET &&
+            fardhuCount >= QUEST_FARDHU_TARGET &&
+            questAmalanDone
+
+    /** Amalan misi hari ini: satu amalan terpilih deterministik dari daftar. */
+    fun dailyQuestAmalanId(dayKey: String, availableIds: List<String>): String? =
+        if (availableIds.isEmpty()) null else availableIds[dayKey.hashCode().mod(availableIds.size)]
+
+    /** Pembekuan rangkaian layak bila kemarin kosong, rangkaian hidup, permata cukup. */
+    fun canFreeze(yesterdayActive: Boolean, streakAlive: Int, gems: Int): Boolean =
+        !yesterdayActive && streakAlive > 0 && gems >= ProgressStore.FREEZE_COST
+
+    /** Sel-sel kalender satu bulan (mulai Senin; null = di luar bulan). */
+    fun monthCells(year: Int, month: Int): List<LocalDate?> {
+        val first = LocalDate.of(year, month, 1)
+        val lead = first.dayOfWeek.value - 1 // Senin = 1
+        val days = first.lengthOfMonth()
+        val cells = ArrayList<LocalDate?>(lead + days)
+        repeat(lead) { cells.add(null) }
+        for (d in 1..days) cells.add(LocalDate.of(year, month, d))
+        while (cells.size % 7 != 0) cells.add(null)
+        return cells
+    }
+
+    /** Liga personal mingguan dari XP tujuh hari terakhir. */
+    val leagueThresholds: List<Pair<Int, String>> = listOf(
+        0 to "Perunggu",
+        100 to "Perak",
+        250 to "Emas",
+        450 to "Platinum",
+        700 to "Berlian",
+        1000 to "Obsidian",
+    )
+
+    /** Target tantangan bulanan: jumlah amalan pendamping dalam sebulan. */
+    const val MONTHLY_AMALAN_TARGET = 60
+
+    /** Rangkaian terpanjang dari himpunan hari aktif. */
+    fun bestStreak(activeDays: Set<String>): Int {
+        val dates = activeDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+            .sorted()
+        var best = 0
+        var run = 0
+        var prev: LocalDate? = null
+        for (d in dates) {
+            run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1
+            if (run > best) best = run
+            prev = d
+        }
+        return best
+    }
+
+    /** Lencana pencapaian dari total catatan (murni penanda aplikasi). */
+    fun achievements(
+        totalPrayers: Int,
+        totalAmalan: Int,
+        totalXp: Int,
+        bestStreak: Int,
+    ): List<Achievement> = listOf(
+        Achievement("first", "Langkah pertama", totalPrayers >= 1),
+        Achievement("weekfull", "35 shalat", totalPrayers >= 35),
+        Achievement("streak7", "Rangkaian 7 hari", bestStreak >= 7),
+        Achievement("streak30", "Rangkaian 30 hari", bestStreak >= 30),
+        Achievement("amalan25", "25 amalan", totalAmalan >= 25),
+        Achievement("xp1000", "1000 XP", totalXp >= 1000),
+    )
+
+    fun leagueFor(weeklyXp: Int): LeagueInfo {
+        val xp = weeklyXp.coerceAtLeast(0)
+        var index = 0
+        for (i in leagueThresholds.indices) {
+            if (xp >= leagueThresholds[i].first) index = i
+        }
+        val next = leagueThresholds.getOrNull(index + 1)
+        return LeagueInfo(
+            name = leagueThresholds[index].second,
+            weeklyXp = xp,
+            nextName = next?.second,
+            xpToNext = if (next == null) 0 else (next.first - xp).coerceAtLeast(0),
+        )
     }
 }

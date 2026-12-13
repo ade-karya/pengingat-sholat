@@ -16,6 +16,13 @@ import app.cash.paparazzi.Paparazzi
 import id.attauhid.sholatku.data.SurgaInfo
 import id.attauhid.sholatku.ui.AkhiratCard
 import id.attauhid.sholatku.ui.AkhiratDialogContent
+import id.attauhid.sholatku.data.DalilData
+import id.attauhid.sholatku.ui.ChestCard
+import id.attauhid.sholatku.ui.DailyQuestCard
+import id.attauhid.sholatku.ui.DalilHariIniCard
+import id.attauhid.sholatku.ui.StreakCalendar
+import java.time.LocalDate
+import java.time.YearMonth
 import id.attauhid.sholatku.ui.FirdausRewardCard
 import id.attauhid.sholatku.ui.PengingatSholatTheme
 import id.attauhid.sholatku.ui.SeeingAllahCard
@@ -109,6 +116,68 @@ class ScreenshotQaTest {
         paparazzi.snapshot {
             PengingatSholatTheme {
                 Padded { SurgaRewardList(SurgaInfo.rewards) }
+            }
+        }
+    }
+
+    @Test
+    fun chestReadyLight() {
+        paparazzi.snapshot {
+            PengingatSholatTheme {
+                Padded { ChestCard(questsComplete = true, claimed = false, onClaim = {}) }
+            }
+        }
+    }
+
+    @Test
+    fun chestLockedLight() {
+        paparazzi.snapshot {
+            PengingatSholatTheme {
+                Padded { ChestCard(questsComplete = false, claimed = false, onClaim = {}) }
+            }
+        }
+    }
+
+    @Test
+    fun dailyQuestLight() {
+        paparazzi.snapshot {
+            PengingatSholatTheme {
+                Padded {
+                    DailyQuestCard(
+                        todayXp = 18,
+                        fardhuCount = 3,
+                        questAmalanTitle = "Tilawah Al-Qur'an",
+                        questAmalanDone = false,
+                        chestClaimed = false,
+                        isFriday = false,
+                        onClaimChest = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dalilHariIniLight() {
+        paparazzi.snapshot {
+            PengingatSholatTheme {
+                Padded { DalilHariIniCard(dalil = DalilData.all.first(), onOpenDalil = {}) }
+            }
+        }
+    }
+
+    @Test
+    fun streakCalendarLight() {
+        paparazzi.snapshot {
+            PengingatSholatTheme {
+                Padded {
+                    StreakCalendar(
+                        month = YearMonth.of(2026, 12),
+                        today = LocalDate.of(2026, 12, 13),
+                        isActive = { it.dayOfMonth % 3 == 0 || it == LocalDate.of(2026, 12, 13) },
+                        isFrozen = { it == LocalDate.of(2026, 12, 5) },
+                    )
+                }
             }
         }
     }

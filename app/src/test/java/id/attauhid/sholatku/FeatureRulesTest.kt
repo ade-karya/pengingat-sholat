@@ -7,6 +7,7 @@ import id.attauhid.sholatku.data.HijriDate
 import id.attauhid.sholatku.data.LocationDetails
 import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressRules
+import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SurgaInfo
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
@@ -261,5 +262,71 @@ class FeatureRulesTest {
         assertTrue(AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 8, 30)))
         assertTrue(!AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 1, 15)))
         assertTrue(!AmalanRules.isVoluntaryFastingHidden(HijriDate(1447, 12, 9)))
+    }
+
+    @Test
+    fun permata_dan_peti_harian() {
+        // XP -> permata: manual 10 -> 2, masjid 25 -> 5, bonus harian 20 -> 4.
+        assertEquals(2, ProgressRules.gemsForXp(10))
+        assertEquals(5, ProgressRules.gemsForXp(25))
+        assertEquals(4, ProgressRules.gemsForXp(20))
+        assertEquals(0, ProgressRules.gemsForXp(0))
+        assertEquals(0, ProgressRules.gemsForXp(-3))
+
+        assertEquals(25, ProgressStore.CHEST_GEMS)
+        assertEquals(10, ProgressStore.FREEZE_COST)
+        assertTrue(ProgressRules.questsComplete(30, 5, true))
+        assertTrue(!ProgressRules.questsComplete(29, 5, true))
+        assertTrue(!ProgressRules.questsComplete(30, 4, true))
+        assertTrue(!ProgressRules.questsComplete(30, 5, false))
+        assertTrue(ProgressRules.canClaimChest(true, false))
+        assertTrue(!ProgressRules.canClaimChest(false, false))
+        assertTrue(!ProgressRules.canClaimChest(true, true))
+
+        // Misi amalan harian deterministik dari kunci hari.
+        val ids = listOf("dhuha", "tilawah", "sedekah")
+        assertEquals(
+            ProgressRules.dailyQuestAmalanId("2026-12-13", ids),
+            ProgressRules.dailyQuestAmalanId("2026-12-13", ids),
+        )
+        assertTrue(ProgressRules.dailyQuestAmalanId("2026-12-13", ids) in ids)
+        assertEquals(null, ProgressRules.dailyQuestAmalanId("2026-12-13", emptyList()))
+
+        // Permata dan XP sama-sama hanya penanda aplikasi, bukan pahala.
+        assertTrue(SurgaInfo.XP_NOTE.contains("permata", ignoreCase = true))
+        assertTrue(SurgaInfo.XP_NOTE.contains("bukan pahala", ignoreCase = true))
+    }
+
+    @Test
+    fun liga_beku_dan_kalender() {
+        // Liga personal dari XP mingguan.
+        assertEquals("Perunggu", ProgressRules.leagueFor(0).name)
+        assertEquals("Perak", ProgressRules.leagueFor(100).name)
+        assertEquals("Emas", ProgressRules.leagueFor(250).name)
+        assertEquals("Platinum", ProgressRules.leagueFor(450).name)
+        assertEquals("Berlian", ProgressRules.leagueFor(700).name)
+        assertEquals("Obsidian", ProgressRules.leagueFor(1500).name)
+        assertEquals(100, ProgressRules.leagueFor(0).xpToNext)
+        assertEquals(null, ProgressRules.leagueFor(1500).nextName)
+
+        // Pembekuan rangkaian: kemarin kosong, rangkaian hidup, permata cukup.
+        assertTrue(ProgressRules.canFreeze(false, 3, 10))
+        assertTrue(!ProgressRules.canFreeze(true, 3, 10))
+        assertTrue(!ProgressRules.canFreeze(false, 0, 10))
+        assertTrue(!ProgressRules.canFreeze(false, 3, 9))
+
+        // Rangkaian terbaik dan sel kalender (1 Des 2026 = Selasa).
+        assertEquals(3, ProgressRules.bestStreak(setOf("2026-12-10", "2026-12-11", "2026-12-12")))
+        assertEquals(0, ProgressRules.bestStreak(emptySet()))
+        val cells = ProgressRules.monthCells(2026, 12)
+        assertEquals(0, cells.size % 7)
+        assertTrue(cells.contains(java.time.LocalDate.of(2026, 12, 25)))
+        assertTrue(cells.first() == null)
+
+        // Lencana dari total catatan.
+        val none = ProgressRules.achievements(0, 0, 0, 0)
+        assertTrue(none.none { it.unlocked })
+        val some = ProgressRules.achievements(35, 25, 1000, 7)
+        assertTrue(some.filter { it.unlocked }.size >= 5)
     }
 }
