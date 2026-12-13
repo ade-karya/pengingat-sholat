@@ -10,7 +10,7 @@
 
 - Aplikasi Android **Pengingat Sholat** (`id.attauhid.sholatku`), Kotlin + Jetpack Compose (Material 3), minSdk 26, target/compileSdk 35, JDK 17.
 - Mengingatkan shalat wajib 5 waktu + sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih, dll.) dengan **hisab offline** (algoritma posisi matahari Meeus), dalil Al-Qur'an/hadits bersumber, kompas kiblat, widget, dan progres harian (XP/permata/streak — ditegaskan sebagai penanda aplikasi, **bukan pahala**).
-- Versi terkini: **2.2.0** (`versionCode` 21 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis.
+- Versi terkini: **2.3.0** (`versionCode` 22 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis.
 - Bahasa dokumentasi & UI: Indonesia. Teks dalil wajib bersumber (kitab + nomor hadits); terjemahan mengikuti Kemenag RI.
 
 ## Build & test
@@ -56,7 +56,7 @@ app/src/main/java/id/attauhid/sholatku/
 
 ## Konvensi UI/UX (penting, hasil rombak v1.5.0/v2.1.0)
 
-- Tema **“Zamrud Senja”** di `ui/Theme.kt`: zamrud tua + kuningan lembut di atas gading hangat; serif sistem untuk judul/angka waktu, Nunito untuk isi. Nama konstanta warna lama dipertahankan — ubah nilai di Theme, bukan nama.
+- Tema **persis template Fitness App** (mitesh77/Best-Flutter-UI-Templates): latar #F2F3F8, aksen #00B6F0 + biru tua #2633C5, font Roboto = `FontFamily.Default` (semua teks sans, termasuk judul), kartu putih tanpa border dengan bayangan lembut (`ChunkyCard` kini borderless + elevasi 6dp), tombol pil biru. Nama konstanta warna lama dipertahankan (nilai biru) — ubah nilai di Theme, bukan nama. Skema gelap adalah turunan navy; template asli hanya terang. Isi tetap Pengingat Sholat — yang ditiru persis adalah bahasanya, bukan konten fitness-nya.
 - `ChunkyCard`/`ChunkyButton` adalah nama lama: kini kartu permukaan garis rambut 1dp + elevasi halus (tanpa bayangan keras). Jangan kembalikan gaya “chunky” lama.
 - Navigasi adaptif ala nowinandroid: `currentWindowAdaptiveInfo()` dihitung di root `AppRoot` (`MainActivity.kt`) dan diteruskan ke layar yang butuh; `NavigationSuiteScaffold(layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(info))` — bar bawah di ponsel, rail di tablet potret, drawer di layar lebar; konten dibatasi 720dp (Medium) / 840dp (Expanded). Properti kelas lebarnya `windowSizeClass.windowWidthSizeClass` (androidx.window), bukan `widthSizeClass` (itu milik artifact windowsizeclass Material 3 — jangan tertukar). Dalil memakai pola list–detail dua panel di Medium/Expanded (`DalilTwoPane` di `OtherScreens.kt`), satu kolom di ponsel. Dependensi: `material3-adaptive-navigation-suite` (BOM); `ListDetailPaneScaffold` dari `material3-adaptive-layout` **tidak** tersedia untuk BOM 2024.10.01 — jangan menambahkannya tanpa menaikkan BOM.
 - Tema: pilihan pengguna **Sistem/Terang/Gelap** (`ThemeMode` di `data/Store.kt`, pref `themeMode`, bawaan Sistem) diteruskan sebagai `darkTheme` ke `PengingatSholatTheme`; kontras tinggi adalah sakelar terpisah di atasnya. Pengaturan ada di Pengaturan → Tampilan & Aksesibilitas.
@@ -95,4 +95,4 @@ Perbarui `AGENTS.md` (commit bersama perubahan terkait) setiap kali:
 3. Ditemukan jebakan baru (API eksperimental, alias Gradle terlarang, perilaku Paparazzi/lint, dsb.).
 4. Konvensi UI/domain berubah.
 
-Terakhir diperbarui: 2026-12-13 (v2.2.0: tata letak adaptif pola nowinandroid + pilihan mode tema + Dalil dua-panel + rilis GitHub).
+Terakhir diperbarui: 2026-12-13 (v2.3.0: tema persis template Fitness App + tata letak adaptif pola nowinandroid + pilihan mode tema + Dalil dua-panel + rilis GitHub).

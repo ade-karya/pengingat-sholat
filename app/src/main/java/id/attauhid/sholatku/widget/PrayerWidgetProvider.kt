@@ -108,7 +108,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                     val (viewId, at) = entry
                     setTextViewText(viewId, timeFmt.format(at))
                     val isNext = kind == next.first && at == next.second
-                    setInt(viewId, "setTextColor", if (isNext) 0xFFFFD166.toInt() else 0xFFE8F5EE.toInt())
+                    setInt(viewId, "setTextColor", if (isNext) 0xFF8FE3FF.toInt() else 0xFFEAF6FF.toInt())
                 }
                 val open = PendingIntent.getActivity(
                     context, widgetId,

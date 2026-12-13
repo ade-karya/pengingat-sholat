@@ -74,9 +74,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Komponen visual bersama bergaya editorial yang tenang: kartu permukaan
- * dengan garis rambut (hairline) 1dp, elevasi lembut, dan ruang dalam yang
- * lapang. Nama lama dipertahankan agar semua layar ikut berubah serentak;
+ * Komponen visual bersama mengikuti bahasa template Fitness App: kartu putih
+ * tanpa border dengan bayangan lembut di atas latar biru-abu. Nama lama
+ * dipertahankan agar semua layar ikut berubah serentak;
  * parameter [shadowColor] tidak lagi dipakai (bayangan keras dihapus).
  */
 
@@ -98,8 +98,8 @@ fun ChunkyCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
-            shadowElevation = 2.dp,
+            border = null,
+            shadowElevation = 6.dp,
             tonalElevation = 0.dp,
         ) {
             Column(Modifier.padding(contentPadding), content = content)
@@ -109,8 +109,8 @@ fun ChunkyCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
-            shadowElevation = 2.dp,
+            border = null,
+            shadowElevation = 6.dp,
             tonalElevation = 0.dp,
         ) {
             Column(Modifier.padding(contentPadding), content = content)
@@ -129,7 +129,7 @@ fun ChunkyButton(
     enabled: Boolean = true,
     height: Dp = 52.dp,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(modifier.fillMaxWidth()) {
         Surface(
             onClick = onClick,
@@ -138,8 +138,7 @@ fun ChunkyButton(
             shape = shape,
             color = if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant,
             contentColor = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            border = BorderStroke(1.dp, containerColor.copy(alpha = 0.25f)),
-            shadowElevation = if (enabled) 2.dp else 0.dp,
+            shadowElevation = if (enabled) 4.dp else 0.dp,
             tonalElevation = 0.dp,
         ) {
             Row(

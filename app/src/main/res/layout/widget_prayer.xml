@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:letterSpacing="0.08"
         android:text="@string/widget_next_label"
-        android:textColor="#D9B45B"
+        android:textColor="#BDEBFF"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:textColor="#F0D48A"
+            android:textColor="#8FE3FF"
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -54,7 +54,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="@string/widget_placeholder"
-        android:textColor="#E8F5EE"
+        android:textColor="#EAF6FF"
         android:textSize="16sp" />
 
     <TextView
@@ -65,7 +65,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text=""
-        android:textColor="#D9B45B"
+        android:textColor="#BDEBFF"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -76,7 +76,7 @@
         android:layout_marginTop="1dp"
         android:maxLines="1"
         android:text=""
-        android:textColor="#CDEBDA"
+        android:textColor="#CDEFFB"
         android:textSize="11sp" />
 
     <LinearLayout
@@ -96,7 +96,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Subuh"
-                android:textColor="#F0D48A"
+                android:textColor="#8FE3FF"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -105,7 +105,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#E8F5EE"
+                android:textColor="#EAF6FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -121,7 +121,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Dzuhur"
-                android:textColor="#F0D48A"
+                android:textColor="#8FE3FF"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -130,7 +130,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#E8F5EE"
+                android:textColor="#EAF6FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -146,7 +146,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Ashar"
-                android:textColor="#F0D48A"
+                android:textColor="#8FE3FF"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -155,7 +155,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#E8F5EE"
+                android:textColor="#EAF6FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -171,7 +171,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Maghrib"
-                android:textColor="#F0D48A"
+                android:textColor="#8FE3FF"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -180,7 +180,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#E8F5EE"
+                android:textColor="#EAF6FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -196,7 +196,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Isya"
-                android:textColor="#F0D48A"
+                android:textColor="#8FE3FF"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -205,7 +205,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#E8F5EE"
+                android:textColor="#EAF6FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>

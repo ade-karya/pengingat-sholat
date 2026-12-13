@@ -380,6 +380,12 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
 
 ## Riwayat rilis
 
+- **v2.3.0** — tema **persis template Fitness App** (mitesh77/Best-Flutter-UI-Templates)
+  diterapkan di seluruh aplikasi Compose: latar biru-abu `#F2F3F8`, aksen `#00B6F0` dan biru tua
+  `#2633C5`, font Roboto (sans bawaan) di semua teks, kartu putih tanpa border dengan bayangan
+  lembut, tombol pil biru, dan warna item navigasi suite biru; widget layar utama memakai gradien
+  biru yang sama. Skema gelap adalah turunan navy dari biru yang sama. Isi aplikasi tetap
+  Pengingat Sholat — yang ditiru persis adalah bahasa visual template-nya.
 - **v2.2.0** — tata letak adaptif pola **nowinandroid** + pilihan tema: `NavigationSuiteScaffold`
   resmi (Material 3 Adaptive) dengan `currentWindowAdaptiveInfo()` dari root — bilah bawah di
   ponsel, rel navigasi di tablet potret, drawer di layar lebar — menggantikan bilah melayang
