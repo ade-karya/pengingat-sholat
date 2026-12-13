@@ -3,6 +3,7 @@ package id.attauhid.sholatku
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
@@ -21,6 +22,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
@@ -73,6 +82,10 @@ import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
+import id.attauhid.sholatku.data.prayerTimesFor
+import id.attauhid.sholatku.location.MosqueCheck
+import id.attauhid.sholatku.data.ScheduleBuilder
+import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.ThemeMode
 import id.attauhid.sholatku.location.LocationAutoRefresh
 import id.attauhid.sholatku.security.AppLock
@@ -345,6 +358,35 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
         }
     }
 
+    fun checkMosqueFromBar() {
+        val nowMs = System.currentTimeMillis()
+        val dayStart = ScheduleBuilder.dayStartMillis(nowMs, store)
+        val times = store.prayerTimesFor(dayStart)
+        val candidate = listOf(
+            PrayerKind.FAJR to times.fajr,
+            PrayerKind.DHUHR to times.dhuhr,
+            PrayerKind.ASR to times.asr,
+            PrayerKind.MAGHRIB to times.maghrib,
+            PrayerKind.ISHA to times.isha,
+        ).lastOrNull { it.second <= nowMs }
+        if (candidate == null) {
+            Toast.makeText(context, "Belum masuk waktu shalat hari ini.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!LocationAutoRefresh.hasLocationPermission(context)) {
+            Toast.makeText(context, "Izinkan lokasi dulu agar masjid terdekat dapat dicari.", Toast.LENGTH_SHORT).show()
+            requestGps()
+            return
+        }
+        val (kind, _) = candidate
+        Toast.makeText(context, "Mencari lokasi dan masjid terdekat…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val result = MosqueCheck.checkNow(context, kind, dayStart)
+            val gemsText = if (result.gemsGained > 0) " +${result.gemsGained} permata." else ""
+            Toast.makeText(context, result.message + gemsText, Toast.LENGTH_LONG).show()
+        }
+    }
+
     if (!store.onboardingDone) {
         Box(
             Modifier
@@ -366,82 +408,110 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
             )
         }
     } else {
-        // Tata letak adaptif Material 3: NavigationSuiteScaffold memilih
-        // bilah bawah (ponsel), rel (tablet potret), atau drawer (layar lebar)
-        // dari WindowSizeClass; konten dibatasi lebar maksimumnya di layar
-        // besar agar tetap mudah dibaca dan tidak melebar penuh.
+        // Tata letak adaptif pola nowinandroid: NavigationSuiteScaffold memilih
+        // bilah bawah (ponsel), rel (tablet potret), atau drawer (layar lebar).
+        // Di ponsel, bilah bawah memakai BottomBarView template Fitness App
+        // (bar putih + tombol lingkaran tengah untuk cek masjid).
         val windowAdaptiveInfo = currentWindowAdaptiveInfo()
-        NavigationSuiteScaffold(
-            layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(windowAdaptiveInfo),
-            navigationSuiteItems = {
-                Tab.entries.forEach { item ->
-                    item(
-                        selected = tab == item,
-                        onClick = { tab = item },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
-                    )
+
+        @Composable
+        fun tabsContent() {
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        (fadeIn() + slideInHorizontally { if (forward) it / 8 else -it / 8 }) togetherWith
+                            (fadeOut() + slideOutHorizontally { if (forward) -it / 8 else it / 8 })
+                    },
+                    label = "tabTransition",
+                ) { current ->
+                    when (current) {
+                        Tab.BERANDA -> HomeScreen(
+                            store = store,
+                            progress = progress,
+                            onOpenSettings = { tab = Tab.ATUR },
+                            onOpenSunnah = { tab = Tab.SUNNAH },
+                            onOpenKiblat = { tab = Tab.KIBLAT },
+                            onOpenDalil = { tab = Tab.DALIL },
+                            onRequestGps = { requestGps() },
+                        )
+                        Tab.SUNNAH -> SunnahScreen(store, onChanged = { reschedule() })
+                        Tab.DALIL -> DalilScreen(windowAdaptiveInfo)
+                        Tab.KIBLAT -> QiblaScreen(store)
+                        Tab.ATUR -> SettingsScreen(
+                            store = store,
+                            gpsMessage = gpsMessage,
+                            onGpsClick = { requestGps() },
+                            onMosquePermissionClick = { requestMosqueLocationPermission() },
+                            onChanged = { reschedule() },
+                            onDataRestored = {
+                                // Store di memori masih memegang data lama: bangun ulang Activity.
+                                (context as? ComponentActivity)?.recreate()
+                            },
+                        )
+                    }
                 }
-            },
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            navigationSuiteColors = NavigationSuiteDefaults.colors(
-                navigationBarContainerColor = MaterialTheme.colorScheme.surface,
-                navigationRailContainerColor = MaterialTheme.colorScheme.surface,
-                navigationDrawerContainerColor = MaterialTheme.colorScheme.surface,
-            ),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.TopCenter,
+        }
+
+        if (windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.COMPACT) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    FitnessBottomBar(
+                        selected = tab,
+                        onSelect = { tab = it },
+                        onCenterClick = { checkMosqueFromBar() },
+                    )
+                },
+            ) { padding ->
+                Box(
+                    Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    tabsContent()
+                }
+            }
+        } else {
+            NavigationSuiteScaffold(
+                layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(windowAdaptiveInfo),
+                navigationSuiteItems = {
+                    Tab.entries.forEach { item ->
+                        item(
+                            selected = tab == item,
+                            onClick = { tab = item },
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) },
+                        )
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                navigationSuiteColors = NavigationSuiteDefaults.colors(
+                    navigationBarContainerColor = MaterialTheme.colorScheme.surface,
+                    navigationRailContainerColor = MaterialTheme.colorScheme.surface,
+                    navigationDrawerContainerColor = MaterialTheme.colorScheme.surface,
+                ),
             ) {
                 Box(
                     Modifier
-                        .then(
-                            when (windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass) {
-                                WindowWidthSizeClass.EXPANDED -> Modifier.widthIn(max = 840.dp)
-                                WindowWidthSizeClass.MEDIUM -> Modifier.widthIn(max = 720.dp)
-                                else -> Modifier
-                            }
-                        )
                         .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    AnimatedContent(
-                        targetState = tab,
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            (fadeIn() + slideInHorizontally { if (forward) it / 8 else -it / 8 }) togetherWith
-                                (fadeOut() + slideOutHorizontally { if (forward) -it / 8 else it / 8 })
-                        },
-                        label = "tabTransition",
-                    ) { current ->
-                        when (current) {
-                            Tab.BERANDA -> HomeScreen(
-                                store = store,
-                                progress = progress,
-                                onOpenSettings = { tab = Tab.ATUR },
-                                onOpenSunnah = { tab = Tab.SUNNAH },
-                                onOpenKiblat = { tab = Tab.KIBLAT },
-                                onOpenDalil = { tab = Tab.DALIL },
-                                onRequestGps = { requestGps() },
+                    Box(
+                        Modifier
+                            .then(
+                                when (windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass) {
+                                    WindowWidthSizeClass.EXPANDED -> Modifier.widthIn(max = 840.dp)
+                                    WindowWidthSizeClass.MEDIUM -> Modifier.widthIn(max = 720.dp)
+                                    else -> Modifier
+                                }
                             )
-                            Tab.SUNNAH -> SunnahScreen(store, onChanged = { reschedule() })
-                            Tab.DALIL -> DalilScreen(windowAdaptiveInfo)
-                            Tab.KIBLAT -> QiblaScreen(store)
-                            Tab.ATUR -> SettingsScreen(
-                                store = store,
-                                gpsMessage = gpsMessage,
-                                onGpsClick = { requestGps() },
-                                onMosquePermissionClick = { requestMosqueLocationPermission() },
-                                onChanged = { reschedule() },
-                                onDataRestored = {
-                                    // Store di memori masih memegang data lama: bangun ulang Activity.
-                                    (context as? ComponentActivity)?.recreate()
-                                },
-                            )
-                        }
+                            .fillMaxSize()
+                    ) {
+                        tabsContent()
                     }
                 }
             }
@@ -449,4 +519,96 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     }
 }
 
+@Composable
+private fun FitnessBottomBar(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    onCenterClick: () -> Unit,
+) {
+    // BottomBarView template Fitness App: bar putih elevasi tinggi, tab di kiri-kanan,
+    // dan tombol lingkaran bergradien biru (#2633C5 -> #6A88E5) menonjol di tengah.
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 16.dp,
+        tonalElevation = 0.dp,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FitnessTabIcon(Tab.BERANDA, selected == Tab.BERANDA, onSelect)
+                FitnessTabIcon(Tab.SUNNAH, selected == Tab.SUNNAH, onSelect)
+                Spacer(Modifier.width(76.dp))
+                FitnessTabIcon(Tab.DALIL, selected == Tab.DALIL, onSelect)
+                FitnessTabIcon(Tab.KIBLAT, selected == Tab.KIBLAT, onSelect)
+                FitnessTabIcon(Tab.ATUR, selected == Tab.ATUR, onSelect)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-14).dp)
+                    .size(76.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    Modifier
+                        .padding(8.dp)
+                        .size(60.dp)
+                        .shadow(16.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF2633C5), Color(0xFF6A88E5))
+                            )
+                        )
+                        .clickable(onClick = onCenterClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Mosque,
+                        contentDescription = "Saya di masjid sekarang",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.FitnessTabIcon(
+    item: Tab,
+    selected: Boolean,
+    onSelect: (Tab) -> Unit,
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary
+    else Color(0xFF8A9BA8)
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clickable { onSelect(item) }
+            .padding(top = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(
+            item.label,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
 
