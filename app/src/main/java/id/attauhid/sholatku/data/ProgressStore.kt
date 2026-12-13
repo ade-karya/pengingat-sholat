@@ -45,6 +45,7 @@ class ProgressStore(context: Context) {
     private val amalanXp = mutableStateMapOf<String, Int>()
     private val gemsByKey = mutableStateMapOf<String, Int>()
     private val frozenByKey = mutableStateMapOf<String, Boolean>()
+    private val reminded = mutableStateMapOf<String, Boolean>()
     private var gemsSpent by mutableIntStateOf(0)
 
     var revision by mutableIntStateOf(0)
@@ -82,6 +83,9 @@ class ProgressStore(context: Context) {
                 }
                 key.startsWith(FROZEN_PREFIX) -> if (value == true) {
                     frozenByKey[key.removePrefix(FROZEN_PREFIX)] = true
+                }
+                key.startsWith(CIRCLE_PREFIX) -> if (value == true) {
+                    reminded[key.removePrefix(CIRCLE_PREFIX)] = true
                 }
                 key == GEMS_SPENT_KEY -> (value as? Number)?.toInt()?.let { gemsSpent = it }
             }
@@ -155,6 +159,78 @@ class ProgressStore(context: Context) {
         journal.append("UNDO_AMALAN", k)
         revision++
     }
+
+    /**
+     * Semua hari yang pernah aktif (shalat tercatat bukan qadha atau
+     * dibekukan). Dipakai streak internal dan pemanggil luar (comeback);
+     * streak/bestStreak menambah `frozenByKey` lagi — aman (Set).
+     */
+    fun activeDayKeys(): Set<String> {
+        revision
+        val active = done.asSequence()
+            .filter { it.value }
+            .filter { evidenceByKey[it.key]?.level != IntegrityLevel.QADHA }
+            .map { it.key.substringBefore('|') }
+            .toHashSet()
+        active += frozenByKey.keys
+        return active
+    }
+
+    /**
+     * Catat shalat dari aksi notifikasi (#1): sama seperti centang manual di
+     * Beranda, termasuk bonus lengkap 5/5 sekali per hari. Idempoten —
+     * memanggil ulang untuk shalat yang sudah tercatat tidak menambah XP.
+     * Mengembalikan XP baru yang diperoleh (termasuk bonus bila baru lengkap).
+     */
+    fun recordManualPrayer(dayKey: String, kind: PrayerKind): Int {
+        markDone(dayKey, kind)
+        var gained = awardXp(dayKey, kind, XP_MANUAL)
+        if (celebrateIfComplete(dayKey)) gained += XP_DAILY_BONUS
+        return gained
+    }
+
+    // ------------------------------------------------- lingkaran keluarga (#6)
+    // Jurnal “sudah diingatkan hari ini” per anggota. Ini catatan diri
+    // sendiri (bukan laporan untuk orang lain) dan tidak memberi XP.
+
+    fun isReminded(dayKey: String, name: String): Boolean {
+        revision
+        return reminded[circleKey(dayKey, name)] == true
+    }
+
+    fun markReminded(dayKey: String, name: String) {
+        val k = circleKey(dayKey, CircleRules.sanitize(name))
+        if (reminded[k] == true) return
+        reminded[k] = true
+        prefs.edit().putBoolean(CIRCLE_PREFIX + k, true).apply()
+        revision++
+    }
+
+    fun undoReminded(dayKey: String, name: String) {
+        val k = circleKey(dayKey, CircleRules.sanitize(name))
+        if (reminded.remove(k) == null) return
+        prefs.edit().remove(CIRCLE_PREFIX + k).apply()
+        revision++
+    }
+
+    fun remindedCount(dayKey: String): Int {
+        revision
+        val prefix = "$dayKey|"
+        return reminded.count { it.value && it.key.startsWith(prefix) }
+    }
+
+    /** Berapa kali mengingatkan dalam [days] hari terakhir termasuk hari ini. */
+    fun remindedInLastDays(todayKey: String, days: Int = 7): Int {
+        val today = runCatching { LocalDate.parse(todayKey) }.getOrNull() ?: return 0
+        return (0 until days.coerceAtLeast(1)).sumOf { remindedCount(today.minusDays(it.toLong()).toString()) }
+    }
+
+    fun totalReminded(): Int {
+        revision
+        return reminded.count { it.value }
+    }
+
+    private fun circleKey(dayKey: String, name: String): String = "$dayKey|$name"
 
     /**
      * Mengembalikan true bila catatan diterima/dipertahankan. Bila
@@ -333,14 +409,6 @@ class ProgressStore(context: Context) {
         journal.append("REPORT_SIGNED", "$start..$end")
         return signed
     }
-
-    /** Hari aktif untuk streak: catatan qadha tidak dihitung. */
-    private fun activeDayKeys(): Set<String> =
-        done.asSequence()
-            .filter { it.value }
-            .filter { evidenceByKey[it.key]?.level != IntegrityLevel.QADHA }
-            .map { it.key.substringBefore('|') }
-            .toHashSet()
 
     // ------------------------------------------------------------ Nilai (XP)
 
@@ -614,6 +682,7 @@ class ProgressStore(context: Context) {
         private const val AMALAN_XP_PREFIX = "amalan_xp_"
         private const val GEMS_PREFIX = "gems_"
         private const val FROZEN_PREFIX = "frozen_"
+        private const val CIRCLE_PREFIX = "circle_reminded_"
         private const val GEMS_SPENT_KEY = "gems_spent_total"
 
         /** Nilai satu cek manual, deteksi di masjid, dan bonus melengkapi 5/5. */

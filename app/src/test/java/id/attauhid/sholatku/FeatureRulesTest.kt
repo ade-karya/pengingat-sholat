@@ -1,14 +1,25 @@
 package id.attauhid.sholatku
 
+import id.attauhid.sholatku.data.CircleRules
+import id.attauhid.sholatku.data.ContextAction
+import id.attauhid.sholatku.data.ContextualDalilRules
+import id.attauhid.sholatku.data.DayPeriod
+import id.attauhid.sholatku.data.FocusRules
+import id.attauhid.sholatku.data.FollowUpRules
 import id.attauhid.sholatku.data.DalilData
 import id.attauhid.sholatku.data.AmalanInfo
 import id.attauhid.sholatku.data.AmalanRules
 import id.attauhid.sholatku.data.HijriDate
 import id.attauhid.sholatku.data.LocationDetails
+import id.attauhid.sholatku.data.MuhasabahRules
+import id.attauhid.sholatku.data.NightIntention
+import id.attauhid.sholatku.data.NiatRules
 import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.ProgressStore
+import id.attauhid.sholatku.data.SessionRules
 import id.attauhid.sholatku.data.SurgaInfo
+import id.attauhid.sholatku.data.TilawahSession
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.MosqueCheck
@@ -328,5 +339,133 @@ class FeatureRulesTest {
         assertTrue(none.none { it.unlocked })
         val some = ProgressRules.achievements(35, 25, 1000, 7)
         assertTrue(some.filter { it.unlocked }.size >= 5)
+    }
+
+    @Test
+    fun tindak_lanjut_adzan_maksimal_dua_tunda() {
+        assertEquals(15, FollowUpRules.FOLLOW_UP_MINUTES)
+        assertEquals(10, FollowUpRules.SNOOZE_MINUTES)
+        assertTrue(FollowUpRules.canSnooze(0))
+        assertTrue(FollowUpRules.canSnooze(1))
+        assertTrue(!FollowUpRules.canSnooze(2))
+        assertTrue(!FollowUpRules.canSnooze(5))
+        assertTrue(FollowUpRules.shouldShowFollowUp(false))
+        assertTrue(!FollowUpRules.shouldShowFollowUp(true))
+    }
+
+    @Test
+    fun niat_malam_jadi_satu_kalimat() {
+        assertEquals(
+            "Subuh berjamaah di Masjid Al-Ikhlas, berangkat 04.35, bersama keluarga",
+            NiatRules.summary(NightIntention("Masjid Al-Ikhlas", "04.35", "keluarga")),
+        )
+        assertEquals(
+            "Subuh berjamaah di Rumah",
+            NiatRules.summary(NightIntention(place = "di Rumah")),
+        )
+        assertEquals("Subuh berjamaah", NiatRules.summary(NightIntention()))
+        assertTrue(NightIntention().isEmpty)
+        assertTrue(!NightIntention(companion = "keluarga").isEmpty)
+    }
+
+    @Test
+    fun sesi_amalan_target_dan_saran_sesudah_shalat() {
+        assertEquals(33, SessionRules.targetFor("dzikir_pagi"))
+        assertEquals(33, SessionRules.targetFor("dzikir_petang"))
+        assertEquals(33, SessionRules.targetFor("shalawat"))
+        assertEquals(TilawahSession.ayat.size, SessionRules.targetFor("tilawah"))
+        assertEquals(null, SessionRules.targetFor("puasa_sunnah"))
+        assertTrue(SessionRules.isComplete(33, 33))
+        assertTrue(!SessionRules.isComplete(32, 33))
+
+        // Setiap shalat fardhu punya amalan lanjutan yang valid.
+        ProgressStore.WAJIB.forEach { kind ->
+            val ids = SessionRules.suggestedAfterPrayer(kind)
+            assertTrue("$kind: saran kosong", ids.isNotEmpty())
+            ids.forEach { id -> assertTrue("$kind/$id tidak dikenal", AmalanInfo.byId(id) != null) }
+        }
+        assertEquals(listOf("witir"), SessionRules.suggestedAfterPrayer(PrayerKind.ISHA))
+
+        // Versi 2 menit tersedia untuk setiap amalan.
+        AmalanInfo.all.forEach { item ->
+            assertTrue("${item.id}: versi 2 menit kosong", item.twoMinute.isNotBlank())
+        }
+
+        // Tilawah adalah satu surah utuh bernomor urut.
+        assertEquals(listOf(1, 2, 3, 4), TilawahSession.ayat.map { it.number })
+        TilawahSession.ayat.forEach { ayat ->
+            assertTrue(ayat.arabic.isNotBlank() && ayat.latin.isNotBlank() && ayat.meaning.isNotBlank())
+        }
+    }
+
+    @Test
+    fun fokus_pekan_berlaku_satu_pekan() {
+        // 13 Des 2026 = Minggu; Seninya 7 Des 2026.
+        assertEquals("2026-12-07", FocusRules.weekKey(java.time.LocalDate.of(2026, 12, 13)))
+        assertEquals("2026-12-07", FocusRules.weekKey(java.time.LocalDate.of(2026, 12, 7)))
+        assertEquals(
+            "dzikir_pagi",
+            FocusRules.effectiveFocus("dzikir_pagi", "2026-12-07", java.time.LocalDate.of(2026, 12, 13)),
+        )
+        assertEquals(
+            "",
+            FocusRules.effectiveFocus("dzikir_pagi", "2026-11-30", java.time.LocalDate.of(2026, 12, 13)),
+        )
+        assertTrue(FocusRules.candidateIds.all { AmalanInfo.byId(it) != null })
+    }
+
+    @Test
+    fun muhasabah_dan_comeback_tanpa_hukuman() {
+        assertTrue(MuhasabahRules.shouldShow(isEvening = true, filledToday = false))
+        assertTrue(!MuhasabahRules.shouldShow(isEvening = true, filledToday = true))
+        assertTrue(!MuhasabahRules.shouldShow(isEvening = false, filledToday = false))
+
+        // Aktif kemarin/hari ini: bukan keadaan comeback.
+        assertTrue(!MuhasabahRules.comebackNeeded(setOf("2026-12-12"), "2026-12-13"))
+        assertTrue(!MuhasabahRules.comebackNeeded(setOf("2026-12-13"), "2026-12-13"))
+        // Terakhir aktif 4 hari lalu, tiga hari terakhir kosong: comeback.
+        assertTrue(MuhasabahRules.comebackNeeded(setOf("2026-12-09"), "2026-12-13"))
+        // Belum pernah aktif sama sekali: bukan comeback (pengguna baru).
+        assertTrue(!MuhasabahRules.comebackNeeded(emptySet(), "2026-12-13"))
+        assertTrue(MuhasabahRules.easyOptions.isNotEmpty() && MuhasabahRules.hindranceOptions.isNotEmpty())
+    }
+
+    @Test
+    fun dalil_kontekstual_ada_untuk_tiap_periode() {
+        assertEquals(DayPeriod.SEBELUM_SUBUH, ContextualDalilRules.periodForHour(3))
+        assertEquals(DayPeriod.PAGI, ContextualDalilRules.periodForHour(6))
+        assertEquals(DayPeriod.SIANG, ContextualDalilRules.periodForHour(13))
+        assertEquals(DayPeriod.SORE, ContextualDalilRules.periodForHour(16))
+        assertEquals(DayPeriod.MALAM, ContextualDalilRules.periodForHour(21))
+
+        DayPeriod.entries.forEach { period ->
+            assertTrue("$period: dalil tidak ditemukan", ContextualDalilRules.dalilFor(period) != null)
+        }
+        // Aksi sesi harus menunjuk amalan yang memang punya sesi.
+        ContextualDalilRules.items.filter { it.action == ContextAction.START_SESSION }.forEach { item ->
+            assertTrue(item.amalanId != null && SessionRules.isSessionAmalan(item.amalanId))
+        }
+    }
+
+    @Test
+    fun lingkaran_nama_pesan_dan_ringkasan() {
+        assertEquals("A B C", CircleRules.sanitize("  A|B\nC  "))
+        assertEquals(30, CircleRules.sanitize("x".repeat(50)).length)
+        assertTrue(CircleRules.isValidNewMember("Ibu", listOf("Ayah")))
+        assertTrue(!CircleRules.isValidNewMember("ayah", listOf("Ayah")))
+        assertTrue(!CircleRules.isValidNewMember("   ", listOf("Ayah")))
+
+        val message = CircleRules.reminderMessage("Ibu", "Maghrib")
+        assertTrue(message.contains("Ibu") && message.contains("Maghrib"))
+
+        val summary = CircleRules.weeklySummary(prayers = 17, activeDays = 5, streak = 3, reminded = 2)
+        assertTrue(summary.contains("17 shalat"))
+        assertTrue(summary.contains("aktif 5 hari"))
+        assertTrue(summary.contains("rangkaian 3 hari"))
+        assertTrue(summary.contains("2 kali"))
+        // Tanpa rangkaian/pengingat: bagian itu tidak ditampilkan.
+        val plain = CircleRules.weeklySummary(prayers = 0, activeDays = 0, streak = 0, reminded = 0)
+        assertTrue(plain.contains("0 shalat"))
+        assertTrue(!plain.contains("rangkaian"))
     }
 }
