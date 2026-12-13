@@ -258,3 +258,39 @@ object ContextualDalilRules {
         return DalilData.all.firstOrNull { it.title.contains(key, ignoreCase = true) }
     }
 }
+
+// ------------------------------------------------------ #6 Lingkaran keluarga
+
+/**
+ * Lingkaran keluarga/sahabat (v1.6.0): nama-nama disimpan hanya di perangkat
+ * — tanpa akun, tanpa server, tanpa peringkat. Aplikasi hanya membantu
+ * *saling mengingatkan* dan membagikan ringkasan diri sendiri bila diminta.
+ */
+object CircleRules {
+    /** Nama anggota dibersihkan untuk disimpan: tanpa pemisah “|”, maksimal 30 karakter. */
+    fun sanitize(name: String): String =
+        name.replace("|", " ").replace("\n", " ").trim().take(30)
+
+    fun isValidNewMember(name: String, existing: List<String>): Boolean {
+        val cleaned = sanitize(name)
+        return cleaned.isNotBlank() && existing.none { it.equals(cleaned, ignoreCase = true) }
+    }
+
+    /** Pesan ajakan untuk dikirim lewat share sheet (WhatsApp dsb.) ke satu anggota. */
+    fun reminderMessage(name: String, prayerLabel: String): String =
+        "Assalamu'alaikum $name, sudah salat $prayerLabel? " +
+            "Semoga Allah mudahkan. Kalau sudah, ajak saya berjamaah ya."
+
+    /**
+     * Ringkasan pekan diri sendiri untuk dibagikan bila pengguna menekan tombolnya.
+     * Hanya angka diri sendiri — tidak ada nilai/peringkat anggota lain.
+     */
+    fun weeklySummary(prayers: Int, activeDays: Int, streak: Int, reminded: Int): String =
+        buildString {
+            append("Alhamdulillah, pekan ini: $prayers shalat tercatat")
+            append(" • aktif $activeDays hari")
+            if (streak > 0) append(" • rangkaian $streak hari")
+            if (reminded > 0) append(" • mengingatkan keluarga/sahabat $reminded kali")
+            append("\nSemoga Allah menerima amal kita. (dari aplikasi Pengingat Sholat)")
+        }
+}

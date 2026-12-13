@@ -97,6 +97,11 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 - **Dalil untuk waktu ini**: kartu dalil kontekstual mengikuti jam pengguna (sebelum Subuh, pagi,
   siang, sore, malam) dengan satu aksi nyata — mulai sesi dzikir, atau membuka panduan sunnah —
   di samping kartu Dalil Hari Ini yang tetap ada
+- **Lingkaran saya (keluarga & sahabat)**: daftar nama lokal (maks. 8) yang ingin diajak berjamaah —
+  tanpa akun/server/peringkat. Satu ketukan mencatat **“sudah diingatkan hari ini”** per anggota,
+  tombol **Kirim pesan ajakan** membuka share sheet sistem (mis. WhatsApp) dengan pesan yang sudah
+  ditulis, dan **ringkasan pekan diri sendiri** (shalat tercatat, hari aktif, rangkaian, jumlah
+  mengingatkan) bisa dibagikan bila diinginkan. Nama & jurnal pengingat hanya di perangkat ini
 - **Peta janji akhirat**: 100 derajat surga, **Firdaus sebagai derajat tertinggi**, nama-nama taman
   surga yang disebut Al-Qur'an, serta ringkasan kenikmatan yang dijanjikan — dari ridha Allah dan
   melihat-Nya hingga sungai, istana, pakaian, makanan, pasangan suci, dan kenikmatan yang tak
@@ -206,6 +211,9 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.6.0** — tahap lingkaran keluarga/masjid dari rencana v1.5.0: daftar nama lokal “Lingkaran
+  saya” (tanpa akun/peringkat), jurnal harian “sudah diingatkan”, pesan ajakan via share sheet sistem,
+  dan ringkasan pekan diri sendiri yang bisa dibagikan. Nama dan jurnal hanya tersimpan di perangkat.
 - **v1.5.0** — fitur yang menggerakkan amal, bukan sekadar mengukur pencatatan: tindak lanjut setelah
   adzan (tombol Sudah/Tunda maks. 2× pada notifikasi, susulan 15 menit dengan “Saya di masjid”),
   rencana malam niat Subuh yang dibawa alarm pagi + pertanyaan “Sesuai rencana?”, sesi amal 60 detik

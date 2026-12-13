@@ -1,5 +1,6 @@
 package id.attauhid.sholatku
 
+import id.attauhid.sholatku.data.CircleRules
 import id.attauhid.sholatku.data.ContextAction
 import id.attauhid.sholatku.data.ContextualDalilRules
 import id.attauhid.sholatku.data.DayPeriod
@@ -444,5 +445,27 @@ class FeatureRulesTest {
         ContextualDalilRules.items.filter { it.action == ContextAction.START_SESSION }.forEach { item ->
             assertTrue(item.amalanId != null && SessionRules.isSessionAmalan(item.amalanId))
         }
+    }
+
+    @Test
+    fun lingkaran_nama_pesan_dan_ringkasan() {
+        assertEquals("A B C", CircleRules.sanitize("  A|B\nC  "))
+        assertEquals(30, CircleRules.sanitize("x".repeat(50)).length)
+        assertTrue(CircleRules.isValidNewMember("Ibu", listOf("Ayah")))
+        assertTrue(!CircleRules.isValidNewMember("ayah", listOf("Ayah")))
+        assertTrue(!CircleRules.isValidNewMember("   ", listOf("Ayah")))
+
+        val message = CircleRules.reminderMessage("Ibu", "Maghrib")
+        assertTrue(message.contains("Ibu") && message.contains("Maghrib"))
+
+        val summary = CircleRules.weeklySummary(prayers = 17, activeDays = 5, streak = 3, reminded = 2)
+        assertTrue(summary.contains("17 shalat"))
+        assertTrue(summary.contains("aktif 5 hari"))
+        assertTrue(summary.contains("rangkaian 3 hari"))
+        assertTrue(summary.contains("2 kali"))
+        // Tanpa rangkaian/pengingat: bagian itu tidak ditampilkan.
+        val plain = CircleRules.weeklySummary(prayers = 0, activeDays = 0, streak = 0, reminded = 0)
+        assertTrue(plain.contains("0 shalat"))
+        assertTrue(!plain.contains("rangkaian"))
     }
 }

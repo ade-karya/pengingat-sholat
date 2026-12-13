@@ -102,6 +102,7 @@ import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.Achievement
+import id.attauhid.sholatku.data.CircleRules
 import id.attauhid.sholatku.data.ContextAction
 import id.attauhid.sholatku.data.ContextualDalil
 import id.attauhid.sholatku.data.ContextualDalilRules
@@ -251,6 +252,7 @@ fun HomeScreen(
         PrayerKind.ISHA to times.isha,
     )
     val previousWajib = todayWajib.lastOrNull { it.second <= now }?.second ?: yesterdayIsha
+    val lastWajibKind = todayWajib.lastOrNull { it.second <= now }?.first ?: PrayerKind.FAJR
     val nextAt = nextWajib?.triggerMillis
     val progressFraction = if (nextAt != null && nextAt > previousWajib) {
         ((now - previousWajib).toFloat() / (nextAt - previousWajib)).coerceIn(0f, 1f)
@@ -366,6 +368,15 @@ fun HomeScreen(
             return
         }
         sessionAmalan = item
+    }
+
+    /** Bagikan teks lewat share sheet sistem (WhatsApp dsb.) — tanpa server/akun. */
+    fun shareText(text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching { context.startActivity(Intent.createChooser(intent, "Bagikan")) }
     }
 
     fun claimChest() {
@@ -618,6 +629,44 @@ fun HomeScreen(
                         },
                     )
                 }
+            }
+
+            item {
+                CircleCard(
+                    members = store.circleMembers,
+                    isReminded = { progress.isReminded(dayKey, it) },
+                    summaryText = CircleRules.weeklySummary(
+                        prayers = week.sumOf { it.count },
+                        activeDays = week.count { it.count > 0 },
+                        streak = streak,
+                        reminded = progress.remindedInLastDays(dayKey),
+                    ),
+                    onAdd = { name ->
+                        store.addCircleMember(name)
+                        feedback = Feedback(
+                            "${CircleRules.sanitize(name)} ditambahkan ke lingkaranku. " +
+                                "Ajak beliau berjamaah, bukan sekadar diingatkan."
+                        )
+                    },
+                    onRemove = { name ->
+                        store.removeCircleMember(name)
+                        feedback = Feedback("$name dihapus dari lingkaranku.", positive = false)
+                    },
+                    onToggleReminded = { name ->
+                        if (progress.isReminded(dayKey, name)) {
+                            progress.undoReminded(dayKey, name)
+                        } else {
+                            progress.markReminded(dayKey, name)
+                            feedback = Feedback(
+                                "Alhamdulillah, $name sudah diingatkan hari ini. Semoga Allah mudahkan."
+                            )
+                        }
+                    },
+                    onShare = { shareText(it) },
+                    reminderTextFor = { name ->
+                        CircleRules.reminderMessage(name, labelFor(lastWajibKind, isFriday))
+                    },
+                )
             }
 
             item {
@@ -3250,6 +3299,172 @@ private fun MuhasabahCard(
             text = "Simpan muhasabah",
             enabled = selectedEasy != null,
             onClick = { selectedEasy?.let { onSave(it, selectedHindrance) } },
+        )
+    }
+}
+
+@Composable
+private fun CircleCard(
+    members: List<String>,
+    isReminded: (String) -> Boolean,
+    summaryText: String,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onToggleReminded: (String) -> Unit,
+    onShare: (String) -> Unit,
+    reminderTextFor: (String) -> String,
+) {
+    var newName by remember { mutableStateOf("") }
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_charity,
+                container = MaterialTheme.colorScheme.tertiaryContainer,
+                borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                size = 44.dp,
+                contentDescription = "Lingkaran keluarga",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "LINGKARAN SAYA",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "Saling mengingatkan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Tulis nama pasangan, anak, atau sahabat yang ingin Anda ajak. " +
+                "Nama tersimpan hanya di perangkat ini — tanpa akun dan tanpa peringkat.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (members.isEmpty()) {
+            Text(
+                "Belum ada anggota. Tambahkan nama pertama di bawah.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                members.forEach { name ->
+                    val remindedToday = isReminded(name)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (remindedToday) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (remindedToday) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        if (remindedToday) {
+                                            "Sudah diingatkan hari ini"
+                                        } else {
+                                            "Belum diingatkan hari ini"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (remindedToday) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                SoftPill(
+                                    text = if (remindedToday) "Sudah" else "Ingatkan",
+                                    containerColor = if (remindedToday) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                    contentColor = if (remindedToday) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    onClick = { onToggleReminded(name) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SoftPill(
+                                    text = "Kirim pesan ajakan",
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onClick = { onShare(reminderTextFor(name)) },
+                                )
+                                TextButton(onClick = { onRemove(name) }) {
+                                    Text("Hapus")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                label = { Text("Nama anggota") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            SoftPill(
+                text = "Tambah",
+                onClick = {
+                    if (CircleRules.isValidNewMember(newName, members)) {
+                        onAdd(newName)
+                        newName = ""
+                    }
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            summaryText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        SoftPill(
+            text = "Bagikan ringkasan pekan ini",
+            onClick = { onShare(summaryText) },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Ringkasan hanya tentang diri Anda. Saling mengingatkan adalah nasihat, bukan nilai untuk orang lain.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

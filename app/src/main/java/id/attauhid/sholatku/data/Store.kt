@@ -110,6 +110,14 @@ class SettingsStore(context: Context) {
     var comebackDismissedKey by mutableStateOf(prefs.getString("comeback_dismissed", "") ?: "")
         private set
 
+    // #6 Lingkaran keluarga/sahabat: nama saja, hanya di perangkat ini.
+    var circleMembers by mutableStateOf(
+        prefs.getString("circle_members", "")
+            ?.split("|")?.map { it.trim() }?.filter { it.isNotBlank() }
+            ?: emptyList()
+    )
+        private set
+
     var method by mutableStateOf(
         runCatching {
             CalculationMethod.valueOf(prefs.getString("method", CalculationMethod.KEMENAG.name)!!)
@@ -287,6 +295,21 @@ class SettingsStore(context: Context) {
         comebackDismissedKey = dayKey
         prefs.edit().putString("comeback_dismissed", dayKey).apply()
     }
+
+    /** Simpan daftar lingkaran (maksimal 8 nama, dibersihkan & tanpa duplikat). */
+    fun updateCircleMembers(names: List<String>) {
+        val cleaned = names.map { CircleRules.sanitize(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .take(8)
+        circleMembers = cleaned
+        prefs.edit().putString("circle_members", cleaned.joinToString("|")).apply()
+    }
+
+    fun addCircleMember(name: String) = updateCircleMembers(circleMembers + name)
+
+    fun removeCircleMember(name: String) =
+        updateCircleMembers(circleMembers.filter { !it.equals(name, ignoreCase = true) })
 
     fun locationDetails(): LocationDetails = LocationDetails(
         countryCode = countryCode,
