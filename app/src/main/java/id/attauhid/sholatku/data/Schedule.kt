@@ -52,6 +52,12 @@ data class Reminder(
     val kind: ReminderKind,
     /** Untuk notifikasi: teks dalil singkat / keutamaan. */
     val note: String,
+    /** Jenis shalat terkait (untuk aksi “Sudah shalat” & adzan); null bila tidak jelas. */
+    val prayerKind: PrayerKind? = null,
+    /** Kunci hari jurnal (yyyy-MM-dd) tanggal pengingat ini, untuk aksi notifikasi. */
+    val dayKey: String = "",
+    /** Pengingat uji dari tombol “Tes alarm” — tanpa aksi jurnal. */
+    val isTest: Boolean = false,
 ) {
     /** Request code deterministik agar alarm lama bisa dibatalkan saat pengaturan berubah. */
     val requestCode: Int get() = kotlin.math.abs((id + "|" + triggerMillis).hashCode().toLong()).toInt() % 1_000_000_000
@@ -85,15 +91,27 @@ object ScheduleBuilder {
         val times = store.prayerTimesFor(start)
         // Tarawih dikerjakan setelah Isya, yaitu pada tanggal Islam yang dimulai
         // sejak Maghrib tanggal Masehi ini — bukan tanggal Masehinya sendiri.
-        val isRamadan = IslamicCalendar.isRamadanOnNightOf(start, tz)
+        val isRamadan = IslamicCalendar.isRamadanOnNightOf(start, tz, store.hijriCorrectionDays)
         val out = mutableListOf<Reminder>()
 
         fun wajibEnabled(kind: PrayerKind) = forceIncludeAll || store.isWajibEnabled(kind)
         fun sunnahEnabled(id: String) = forceIncludeAll || store.isSunnahEnabled(id)
         fun dayKey() = (start / 86400000L).toString()
+        val progressDayKey = ProgressStore.dayKey(start, tz)
 
-        fun add(id: String, title: String, body: String, at: Long, kind: ReminderKind, note: String) {
-            out += Reminder("${id}_${dayKey()}", title, body, at, kind, note)
+        fun add(
+            id: String,
+            title: String,
+            body: String,
+            at: Long,
+            kind: ReminderKind,
+            note: String,
+            prayerKind: PrayerKind? = null,
+        ) {
+            out += Reminder(
+                "${id}_${dayKey()}", title, body, at, kind, note,
+                prayerKind = prayerKind, dayKey = progressDayKey,
+            )
         }
 
         // ---------- Wajib ----------
@@ -116,13 +134,17 @@ object ScheduleBuilder {
             val title = if (kind == PrayerKind.DHUHR && isFriday) "Waktu Shalat Jumat" else "Waktu Shalat ${kind.label}"
             val body = if (kind == PrayerKind.DHUHR && isFriday) "2 rakaat wajib — dengarkan khutbah dengan khusyuk."
                 else "${kind.rakaat} rakaat wajib."
-            add("wajib_${kind.name.lowercase()}", title, body, at, ReminderKind.WAJIB, wajibNotes[kind] ?: "")
+            add(
+                "wajib_${kind.name.lowercase()}", title, body, at, ReminderKind.WAJIB,
+                wajibNotes[kind] ?: "", prayerKind = kind,
+            )
             if (!forceIncludeAll && store.preReminderMinutes > 0) {
                 add(
                     "pre_${kind.name.lowercase()}", "Persiapan Shalat ${if (kind == PrayerKind.DHUHR && isFriday) "Jumat" else kind.label}",
                     "±${store.preReminderMinutes} menit lagi masuk waktu shalat.",
                     at - store.preReminderMinutes * 60000L, ReminderKind.PRE_WAJIB,
-                    "Bersiaplah — berwudhu dan menuju tempat shalat."
+                    "Bersiaplah — berwudhu dan menuju tempat shalat.",
+                    prayerKind = kind,
                 )
             }
         }
@@ -134,7 +156,10 @@ object ScheduleBuilder {
             } else {
                 "${info.rakaatText} • ${info.hukum} • Setelah masuk waktu ${afterPrayer.label}, sebelum shalat fardhu."
             }
-            add("sunnah_${info.id}", info.title, body, at, ReminderKind.SUNNAH, info.dalilTitle)
+            add(
+                "sunnah_${info.id}", info.title, body, at, ReminderKind.SUNNAH, info.dalilTitle,
+                prayerKind = afterPrayer,
+            )
         }
 
         if (sunnahEnabled("qabliyah_subuh")) {
@@ -186,6 +211,60 @@ object ScheduleBuilder {
         // ---------- Tarawih (Ramadhan) ----------
         if (isRamadan && sunnahEnabled("tarawih")) {
             sunnah(SunnahInfo.tarawih, times.isha + 15 * 60000L)
+        }
+
+        // ---------- Ramadhan & puasa (v1.6) ----------
+        // forceIncludeAll ikut menyertakan pengingat ini agar alarm lama tetap
+        // dapat dibatalkan scheduler walau sakelarnya baru dimatikan.
+        val hijriToday = IslamicCalendar.fromGregorian(start, tz, store.hijriCorrectionDays)
+        val fastingRamadan = hijriToday.month == 9
+        if (fastingRamadan && (forceIncludeAll || store.imsakRamadanReminderEnabled)) {
+            add(
+                "ramadan_imsak", "Imsak — mulai puasa Ramadhan",
+                "Tahan dari makan, minum, dan nafsu sejak imsak hingga Maghrib.",
+                times.imsak, ReminderKind.SUNNAH,
+                "Puasa Ramadhan: perisai dari api neraka (HR. Bukhari 1894).",
+                prayerKind = PrayerKind.IMSAK,
+            )
+        }
+        if (fastingRamadan && (forceIncludeAll || store.iftarRamadanReminderEnabled)) {
+            add(
+                "ramadan_iftar", "Waktu berbuka puasa",
+                "Selamat berbuka — dahulukan yang manis dan jangan berlebihan.",
+                times.maghrib, ReminderKind.SUNNAH,
+                "Orang berpuasa memiliki dua kegembiraan: saat berbuka dan saat bertemu Rabb-nya (Muslim 1151).",
+                prayerKind = PrayerKind.MAGHRIB,
+            )
+        }
+        if (isRamadan && (forceIncludeAll || store.laylatulQadrReminderEnabled)) {
+            val nightHijri = IslamicCalendar.islamicDateOnNightOf(
+                start, tz, store.hijriCorrectionDays,
+            )
+            if (nightHijri.month == 9 && nightHijri.day >= 21 && nightHijri.day % 2 == 1) {
+                add(
+                    "laylatul_qadr", "Malam Lailatul Qadr (ganjil)",
+                    "Malam ganjil dalam 10 malam terakhir Ramadhan — perbanyak ibadah.",
+                    times.isha + 30 * 60000L, ReminderKind.SUNNAH,
+                    "Lailatul Qadr lebih baik dari seribu bulan (QS. Al-Qadr [97]: 3).",
+                    prayerKind = PrayerKind.ISHA,
+                )
+            }
+        }
+        if (!fastingRamadan && (forceIncludeAll || store.fastingDayReminderEnabled)) {
+            val fasting = FastingRules.forDay(
+                start, tz, store.hijriCorrectionDays,
+                store.daudAnchorAt.takeIf { it > 0L },
+            )
+            if (fasting.suggested) {
+                add(
+                    "puasa_sunnah_imsak", "Imsak puasa sunnah",
+                    "Hari ini dianjurkan berpuasa: " +
+                        fasting.reasons.joinToString(" • ") { it.label } + ".",
+                    times.imsak, ReminderKind.SUNNAH,
+                    "Puasa adalah perisai (HR. Bukhari 1894) — niatkan sejak imsak.",
+                    prayerKind = PrayerKind.IMSAK,
+                )
+            }
         }
 
         // ---------- Tahajjud (mengikuti awal sepertiga malam terakhir lokasi) ----------

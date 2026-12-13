@@ -69,6 +69,7 @@ import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.location.LocationAutoRefresh
 import id.attauhid.sholatku.ui.DalilScreen
 import id.attauhid.sholatku.ui.HomeScreen
+import id.attauhid.sholatku.ui.OnboardingScreen
 import id.attauhid.sholatku.ui.PengingatSholatTheme
 import id.attauhid.sholatku.ui.QiblaScreen
 import id.attauhid.sholatku.ui.SettingsScreen
@@ -87,8 +88,18 @@ class MainActivity : ComponentActivity() {
         progress = ProgressStore(this)
         AlarmScheduler.ensureChannel(this)
         setContent {
-            PengingatSholatTheme {
-                AppRoot(store, progress)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = density.density,
+                    fontScale = density.fontScale * (store.textScalePercent / 100f),
+                ),
+            ) {
+                // Ukuran teks & kontras tinggi (v1.7) dibaca sebagai snapshot state
+                // agar perubahan di Pengaturan langsung berlaku tanpa restart.
+                PengingatSholatTheme(highContrast = store.highContrastEnabled) {
+                    AppRoot(store, progress)
+                }
             }
         }
     }
@@ -134,7 +145,10 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
         ActivityResultContracts.RequestPermission()
     ) { }
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
+        // Selama onboarding belum selesai, izin notifikasi diminta dari langkah
+        // onboarding (dengan penjelasan) — bukan dialog mendadak di awal.
+        if (store.onboardingDone &&
+            Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -213,10 +227,12 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            AppBottomBar(
-                selected = tab,
-                onSelect = { tab = it },
-            )
+            if (store.onboardingDone) {
+                AppBottomBar(
+                    selected = tab,
+                    onSelect = { tab = it },
+                )
+            }
         },
     ) { padding ->
         Box(
@@ -225,6 +241,21 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
+          if (!store.onboardingDone) {
+            OnboardingScreen(
+                store = store,
+                onRequestGps = { requestGps() },
+                onRequestNotifications = {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onFinish = {
+                    store.completeOnboarding()
+                    reschedule()
+                },
+            )
+          } else {
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
@@ -253,9 +284,14 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
                         onGpsClick = { requestGps() },
                         onMosquePermissionClick = { requestMosqueLocationPermission() },
                         onChanged = { reschedule() },
+                        onDataRestored = {
+                            // Store di memori masih memegang data lama: bangun ulang Activity.
+                            (context as? ComponentActivity)?.recreate()
+                        },
                     )
                 }
             }
+          }
         }
     }
 }

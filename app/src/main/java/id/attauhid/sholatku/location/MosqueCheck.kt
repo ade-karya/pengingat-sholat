@@ -314,7 +314,7 @@ object MosqueCheck {
         } else {
             "${kind.label} tercatat di ${mosque.name}"
         }
-        val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setContentTitle("Terdeteksi di masjid")
             .setContentText(body)

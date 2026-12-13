@@ -27,8 +27,8 @@ android {
         applicationId = "id.attauhid.sholatku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.4.2"
+        versionCode = 15
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

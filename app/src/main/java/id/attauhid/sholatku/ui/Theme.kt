@@ -190,9 +190,75 @@ private val DarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6),
 )
 
+// ---------------------------------------------------------------- kontras tinggi (v1.7)
+// Varian pekat hitam-putih untuk keterbacaan maksimal; warna merek dipertahankan
+// seperlunya (tombol utama tetap hijau, tetapi jauh lebih gelap/terang dari latar).
+private val HighContrastLightColors = lightColorScheme(
+    primary = Color(0xFF06402A),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFB9EAC8),
+    onPrimaryContainer = Color(0xFF022617),
+    secondary = Color(0xFF4A2E00),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFD98A),
+    onSecondaryContainer = Color(0xFF2A1A00),
+    tertiary = Color(0xFF003E6B),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFBFE0FF),
+    onTertiaryContainer = Color(0xFF001A30),
+    background = Color.White,
+    onBackground = Color.Black,
+    surface = Color.White,
+    onSurface = Color.Black,
+    surfaceVariant = Color(0xFFE4E4E4),
+    onSurfaceVariant = Color(0xFF1B2A20),
+    outline = Color(0xFF2F4D3B),
+    outlineVariant = Color(0xFF5F7A69),
+    error = Color(0xFF8F0000),
+    errorContainer = Color(0xFFFFC9C4),
+    onError = Color.White,
+    onErrorContainer = Color(0xFF3D0000),
+)
+
+private val HighContrastDarkColors = darkColorScheme(
+    primary = Color(0xFF9CFFC4),
+    onPrimary = Color(0xFF00240F),
+    primaryContainer = Color(0xFF0B5C2E),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFFFFE08A),
+    onSecondary = Color(0xFF332000),
+    secondaryContainer = Color(0xFF7A5200),
+    onSecondaryContainer = Color.White,
+    tertiary = Color(0xFFA8DCFF),
+    onTertiary = Color(0xFF001F38),
+    tertiaryContainer = Color(0xFF0B4A7A),
+    onTertiaryContainer = Color.White,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color(0xFF050505),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1A1A1A),
+    onSurfaceVariant = Color(0xFFE8E8E8),
+    outline = Color(0xFFB9D8C4),
+    outlineVariant = Color(0xFF6E8A78),
+    error = Color(0xFFFFDAD6),
+    errorContainer = Color(0xFFB30000),
+    onError = Color(0xFF3D0000),
+    onErrorContainer = Color.White,
+)
+
 @Composable
-fun PengingatSholatTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
+fun PengingatSholatTheme(
+    highContrast: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val colors = when {
+        highContrast && systemDark -> HighContrastDarkColors
+        highContrast -> HighContrastLightColors
+        systemDark -> DarkColors
+        else -> LightColors
+    }
     MaterialTheme(
         colorScheme = colors,
         typography = AppTypography,

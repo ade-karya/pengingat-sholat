@@ -52,6 +52,29 @@ enum class CalculationMethod(
     ),
 }
 
+/**
+ * Aturan lintang tinggi: dipakai hanya bila sudut fajar/isya tidak tercapai
+ * (siang sangat panjang di musim panas lintang tinggi). ANGLE_BASED adalah
+ * perilaku lama aplikasi (sebagian sudut ÷ 60 dari malam).
+ */
+enum class HighLatitudeRule(
+    val label: String,
+    val description: String,
+) {
+    ANGLE_BASED(
+        "Angle Based",
+        "Subuh/Isya dari sebagian sudut malam (bawaan lama)",
+    ),
+    MIDDLE_OF_NIGHT(
+        "Middle of the Night",
+        "Subuh & Isya di tengah malam (Maghrib→Syuruq berikutnya)",
+    ),
+    ONE_SEVENTH(
+        "One Seventh",
+        "Subuh sepertujuh malam sebelum Syuruq; Isya sepertujuh malam setelah Maghrib",
+    ),
+}
+
 enum class Madhab(val label: String, val asrFactor: Double, val description: String) {
     SHAFII("Syafi'i", 1.0, "Bayangan benda = tinggi benda + bayangan saat tengah hari (mayoritas mazhab & Kemenag)"),
     HANAFI("Hanafi", 2.0, "Bayangan benda = 2× tinggi benda + bayangan saat tengah hari"),
@@ -109,6 +132,10 @@ object PrayerCalculator {
         madhab: Madhab = Madhab.SHAFII,
         /** Ikhtiyat Kemenag: tambah menit untuk waktu wajib (tidak untuk Syuruq). */
         ikhtiyatMinutes: Int = 2,
+        /** Koreksi tanggal Hijriah tabular ±2 hari (interval Ramadhan Ummul Qura). */
+        hijriCorrectionDays: Int = 0,
+        /** Aturan lintang tinggi bila sudut tak tercapai. */
+        highLatitudeRule: HighLatitudeRule = HighLatitudeRule.ANGLE_BASED,
     ): PrayerTimes {
         require(latitude in -90.0..90.0) { "Latitude di luar rentang" }
         require(longitude in -180.0..180.0) { "Longitude di luar rentang" }
@@ -182,21 +209,23 @@ object PrayerCalculator {
 
         var fajrMin = fajrMinRaw
         if (fajrMin == null) {
-            val portion = method.fajrAngle / 60.0
-            fajrMin = sunriseFinal - portion * nightMinutes
+            fajrMin = highLatitudeFajrMin(
+                highLatitudeRule, sunriseFinal, nightMinutes, method.fajrAngle,
+            )
         }
         var ishaMin = ishaMinRaw
         if (method.ishaIntervalMinutes != null) {
             // Isya berada pada malam setelah Maghrib: yang berlaku adalah tanggal
             // Islam yang dimulai Maghrib hari ini (mis. malam pertama Ramadhan
             // sudah memakai interval Ramadhan).
-            val hijri = IslamicCalendar.islamicDateOnNightOf(day.timeInMillis, timeZone)
+            val hijri = IslamicCalendar.islamicDateOnNightOf(day.timeInMillis, timeZone, hijriCorrectionDays)
             val interval = if (hijri.month == 9 && method.ishaIntervalRamadanMinutes != null)
                 method.ishaIntervalRamadanMinutes else method.ishaIntervalMinutes
             ishaMin = sunsetFinal + interval
         } else if (ishaMin == null && ishaAngle != null) {
-            val portion = ishaAngle / 60.0
-            ishaMin = sunsetFinal + portion * nightMinutes
+            ishaMin = highLatitudeIshaMin(
+                highLatitudeRule, sunsetFinal, nightMinutes, ishaAngle,
+            )
         }
         if (ishaMin == null) ishaMin = sunsetFinal + 90.0
 
@@ -267,5 +296,56 @@ object PrayerCalculator {
     fun lastThirdOfNightStart(today: PrayerTimes, tomorrowFajr: Long): Long {
         val night = tomorrowFajr - today.maghrib
         return tomorrowFajr - night / 3
+    }
+
+    /**
+     * Subuh cadangan lintang tinggi (menit dari tengah malam lokal hari itu):
+     * [sunriseMin] adalah Syuruq hari itu, [nightMinutes] panjang malam
+     * Maghrib→Syuruq berikutnya. Murni agar dapat diuji.
+     */
+    fun highLatitudeFajrMin(
+        rule: HighLatitudeRule,
+        sunriseMin: Double,
+        nightMinutes: Double,
+        fajrAngle: Double,
+    ): Double = when (rule) {
+        HighLatitudeRule.ANGLE_BASED -> sunriseMin - (fajrAngle / 60.0) * nightMinutes
+        HighLatitudeRule.MIDDLE_OF_NIGHT -> sunriseMin - nightMinutes / 2.0
+        HighLatitudeRule.ONE_SEVENTH -> sunriseMin - nightMinutes / 7.0
+    }
+
+    /** Isya cadangan lintang tinggi (menit dari tengah malam): [sunsetMin] = Maghrib hari itu. */
+    fun highLatitudeIshaMin(
+        rule: HighLatitudeRule,
+        sunsetMin: Double,
+        nightMinutes: Double,
+        ishaAngle: Double,
+    ): Double = when (rule) {
+        HighLatitudeRule.ANGLE_BASED -> sunsetMin + (ishaAngle / 60.0) * nightMinutes
+        HighLatitudeRule.MIDDLE_OF_NIGHT -> sunsetMin + nightMinutes / 2.0
+        HighLatitudeRule.ONE_SEVENTH -> sunsetMin + nightMinutes / 7.0
+    }
+
+    /**
+     * Terapkan offset per waktu (menit) yang diatur pengguna untuk mengikuti
+     * jadwal masjid setempat. Hanya lima waktu wajib yang digeser; Syuruq
+     * tetap, dan Imsak ikut bergeser bersama Subuh agar selisih 10 menitnya
+     * terjaga. Nilai dijepit ke ±30 menit agar tidak merusak urutan waktu.
+     */
+    fun applyOffsets(times: PrayerTimes, offsets: Map<PrayerKind, Int>): PrayerTimes {
+        if (offsets.isEmpty()) return times
+        fun shift(at: Long, kind: PrayerKind): Long {
+            val deltaMillis = offsets[kind]?.coerceIn(-30, 30)?.toLong()?.times(60_000L) ?: 0L
+            return at + deltaMillis
+        }
+        val fajr = shift(times.fajr, PrayerKind.FAJR)
+        return times.copy(
+            fajr = fajr,
+            dhuhr = shift(times.dhuhr, PrayerKind.DHUHR),
+            asr = shift(times.asr, PrayerKind.ASR),
+            maghrib = shift(times.maghrib, PrayerKind.MAGHRIB),
+            isha = shift(times.isha, PrayerKind.ISHA),
+            imsak = fajr - 10 * 60_000L,
+        )
     }
 }

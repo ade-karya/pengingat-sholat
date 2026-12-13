@@ -95,7 +95,50 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 - Pilihan jam Tahajjud dihitung dari awal sepertiga malam terakhir lokasi (jam aktual, bukan jam tetap)
 - Chip pengaturan responsif — label seperti “15 menit” tidak terpotong pada layar sempit
 - Alarm tepat waktu 7 hari ke depan (`AlarmManager`), pengingat awal opsional (0/5/10/15 mnt sebelum)
-- Jadwal ulang otomatis setelah reboot & setiap notifikasi berbunyi
+- **Aksi notifikasi shalat wajib**: “Sudah shalat” (langsung mencatat + XP manual), “Tunda 10 mnt”
+  (maks. 3×), dan “Hentikan adzan” — tanpa membuka aplikasi
+- **Adzan lewat foreground service** (`mediaPlayback`, tanpa izin layar-penuh): berkas MP3 pilihan
+  pengguna dari pemilih berkas, atau bunyi alarm perangkat; mode “Hanya Subuh / Semua wajib / Mati”,
+  plus tombol **Tes adzan**. Kanal notifikasi dipisah (adzan, sunnah, persiapan, status masjid) dan
+  tidak pernah dibuat ulang sehingga pilihan kanal di pengaturan sistem tidak hilang
+- **Pusat Kesehatan Pengingat** di Pengaturan: status notifikasi, exact alarm, pembatasan baterai,
+  mode Jangan Ganggu, lokasi latar belakang, dan **alarm terakhir yang benar-benar berbunyi** —
+  lengkap dengan tombol tes alarm 10 detik, tes adzan, dan buka pengaturan baterai
+- Jadwal ulang otomatis setelah reboot, pembaruan aplikasi, **perubahan jam/tanggal manual,
+  pergantian zona waktu (perjalanan/DST)**, perubahan izin exact-alarm, dan setiap notifikasi berbunyi
+- **Qadha & yang terlewat**: shalat yang Anda tandai terlewat dicatat terpisah dan dapat di-qadha
+  kapan sempat (tanpa XP/permata); aplikasi tidak pernah menandai terlewat secara otomatis
+- **Offset per waktu & iqamah**: geser tiap waktu wajib ±15 menit mengikuti jadwal resmi masjid
+  setempat, dan atur jeda iqamah per waktu (tampil sebagai hitung mundur iqamah di Beranda)
+- **Koreksi tanggal Hijriah** ±2 hari mengikuti penetapan resmi setempat (label, Tarawih, puasa sunnah)
+- Baris **Imsak & Syuruq** pada kartu jadwal hari ini
+- **Cadangan & pulihkan** lokal: ekspor/impor pengaturan + jurnal (termasuk qadha) sebagai JSON
+  lewat pemilih berkas — tanpa akun dan tanpa izin penyimpanan
+- **Mode fokus & kurangi animasi**: sembunyikan unsur gamifikasi dan confetti dari Beranda bila diinginkan
+- **Mode Ramadhan** (v1.6): kartu khusus selama Ramadhan, sepekan sebelumnya (hitung mundur), dan hari
+  Idul Fitri — imsak & berbuka hari ini, hitung mundur hidup, catatan **10 malam terakhir & Lailatul Qadr**,
+  pengingat imsak/iftar & malam ganjil (dapat diatur), pengingat zakat fitrah menjelang Id, serta
+  **pelacak tadarus** harian menuju target halaman dan perkiraan juz (total ±604 halaman/30 juz)
+- **Kalender puasa sunnah 30 hari** di tab Sunnah: Ayyamul Bidh, Senin–Kamis, Tasu'a/Asyura, Arafah,
+  6 hari Syawal, Ramadhan, hari terlarang, dan **Puasa Daud** berselang-sehari dari jangkar pilihan
+  pengguna — lengkap dengan Imsak & Maghrib tiap hari dan pengingat imsak opsional
+- **Jadwal sebulan & bagikan**: dialog bulanan dengan navigasi bulan dari kartu Jadwal — bagikan/salin
+  sebagai teks (termasuk Imsak, Syuruq, dan tanggal Hijriah)
+- **Widget lebih kaya + ubin Quick Settings**: hitung mundur kronometer hidup, tanggal Hijriah, baris lima
+  waktu hari ini (waktu berikutnya disorot emas), dan ubin panel notifikasi “Shalat Berikutnya”
+- **Onboarding pemasangan baru**: 4 langkah (privasi, lokasi GPS, metode hisab, izin notifikasi dengan
+  penjelasan); pemasangan lama yang sudah punya kota tersimpan melewatinya
+- **Aturan lintang tinggi** (Angle Based lama / Middle of the Night / One Seventh) bila sudut fajar/isya
+  tak tercapai di musim panas lintang tinggi
+- **Kartu Jumat Berkah** (v1.7, khusus hari Jumat): hitung mundur shalat Jumat + checklist promem
+  membaca **Al-Kahf**, memperbanyak **shalawat**, **sedekah Jumat**, dan datang awal mendengar khutbah
+  (shalawat/sedekah sinkron dengan amalan harian, termasuk XP-nya)
+- **Tempat tersimpan** (v1.7): simpan Rumah/Kantor/Masjid langganan di Pengaturan → Lokasi, lalu
+  berpindah cepat tanpa GPS; nama sama menggantikan yang lama
+- **Tadarus sepanjang tahun**: pelacak halaman harian yang sama kini juga ada di tab Sunnah
+  (target harian + total & perkiraan juz bulan ini), tidak hanya saat Ramadhan
+- **Aksesibilitas** (v1.7): skala teks global 90–130%, skema **kontras tinggi** hitam-putih pekat,
+  di samping kurangi animasi & mode fokus yang sudah ada
 - **Lokasi otomatis tiap aplikasi dibuka, hemat baterai**: last-known < 10 menit dipakai tanpa GPS;
   fix baru paling cepat sekali per 3 menit dan berhenti setelah 6 detik; jadwal disusun ulang hanya
   bila berpindah > 1 km atau zona waktu berubah. Hasilnya menampilkan **bendera + kode negara,
@@ -124,7 +167,11 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
    OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
 6. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
-   dan pastikan mode Jangan Ganggu tidak memblokirnya.
+   dan pastikan mode Jangan Ganggu tidak memblokirnya. Kartu **Kesehatan Pengingat** di Pengaturan
+   memeriksa keduanya dan menyediakan tombol pintasnya.
+7. **Layanan latar-depan `mediaPlayback`** — hanya untuk memutar adzan agar tidak berhenti di
+   tengah saat layar terkunci; bukan pelacakan dan berhentinya dikendalikan tombol notifikasi.
+   Izin ini terpasang otomatis, tidak perlu tindakan pengguna.
 
 > Aplikasi **tidak** meminta izin memasang paket (`REQUEST_INSTALL_PACKAGES`) dan tidak pernah
 > memasang APK dari dalam aplikasi. Membuka/memasang APK hasil unduhan browser tetap tunduk pada
@@ -157,13 +204,19 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── Amalan.kt            # 12 amalan pendamping, kunci waktu, janji & sumber, aturan puasa
 │   ├── Surga.kt             # janji akhirat: rahmat, derajat amal, 100 tingkat, Firdaus & taman surga
 │   ├── Schedule.kt          # menyusun pengingat wajib+sunnah harian (termasuk Jumat & Ramadhan)
+│   ├── ReminderRules.kt     # aturan murni v1.5: mode adzan, iqamah, tunda, ringkasan qadha
+│   ├── FastingRules.kt      # kalender puasa: Ayyamul Bidh, Senin–Kamis, Asyura, Arafah, Syawal, Daud
+│   ├── SavedPlaces.kt       # tempat tersimpan (Rumah/Kantor/Masjid): codec JSON + store lokal
+│   ├── MonthlySchedule.kt   # baris & teks jadwal sebulan untuk dibagikan
+│   └── Backup.kt            # codec cadangan JSON pengaturan+jurnal (ekspor/impor SAF)
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
 │   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid
 ├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck
 ├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
-├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
-├── widget/                  # widget layar utama
+├── alarm/                   # AlarmScheduler (kanal terpisah), PrayerReceiver (aksi notifikasi),
+│                            # AdhanService (foreground mediaPlayback), BootReceiver (jam/zona waktu)
+├── widget/                  # widget layar utama (kronometer + 5 waktu) & ubin Quick Settings
 └── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat
 ```
 
@@ -181,6 +234,24 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.7.0** — Kartu Jumat Berkah (hitung mundur Jumat, checklist Al-Kahf/shalawat/sedekah/datang awal);
+  Tempat Tersimpan Rumah/Kantor/Masjid untuk berpindah lokasi cepat tanpa GPS; pelacak tadarus
+  sepanjang tahun di tab Sunnah; aksesibilitas: skala teks 90–130% & kontras tinggi hitam-putih.
+- **v1.6.0** — Mode Ramadhan & Puasa: kartu Ramadhan (imsak/iftar, hitung mundur, 10 malam terakhir,
+  Lailatul Qadr, zakat fitrah, Idul Fitri) + pelacak tadarus halaman/juz; kalender puasa sunnah 30 hari
+  (Ayyamul Bidh, Senin–Kamis, Tasu'a/Asyura, Arafah, Syawal, Daud berjangkar, hari terlarang) dengan
+  pengingat imsak opsional; jadwal sebulan + bagikan/salin teks; widget kronometer hidup + lima waktu +
+  Hijriah dan ubin Quick Settings; onboarding 4 langkah untuk pemasangan baru; aturan lintang tinggi
+  Middle of the Night & One Seventh selain Angle Based.
+- **v1.5.0** — “Andal & Responsif” (Prioritas 1 dari peta jalan): aksi notifikasi “Sudah shalat /
+  Tunda 10 mnt / Hentikan adzan”; adzan foreground service `mediaPlayback` dengan berkas pilihan
+  pengguna (SAF) atau bunyi alarm perangkat dan mode Subuh-saja/semua wajib; kanal notifikasi
+  terpisah yang tidak lagi dihapus-dibuat ulang; **Qadha & yang terlewat** (ditandai pengguna
+  sendiri, qadha tanpa XP); **Pusat Kesehatan Pengingat** (status izin/baterai/DND + alarm terakhir
+  berbunyi + tes alarm 10 detik & tes adzan); jadwal ulang saat jam/zona waktu/tanggal/izin
+  exact-alarm berubah; **cadangan JSON** ekspor-impor lewat SAF. Quick-win Prioritas 2–3:
+  offset per waktu ±15 mnt mengikuti masjid setempat, jeda iqamah per waktu, koreksi Hijriah ±2 hari,
+  baris Imsak–Syuruq, mode fokus & kurangi animasi.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

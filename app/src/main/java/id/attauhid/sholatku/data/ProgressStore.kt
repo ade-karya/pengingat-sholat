@@ -19,6 +19,18 @@ data class DayProgress(
     val count: Int,
     val amalanCount: Int,
     val isToday: Boolean,
+    /** Shalat yang ditandai terlewat pada hari itu (v1.5). */
+    val missedCount: Int = 0,
+    /** Dari yang terlewat itu, yang belum di-qadha. */
+    val qadhaPendingCount: Int = 0,
+)
+
+/** Hasil pencatatan satu shalat wajib (manual/notifikasi); dipakai UI & receiver. */
+data class RecordResult(
+    val newlyDone: Boolean,
+    val xpGained: Int,
+    val gemsGained: Int,
+    val celebratedNow: Boolean,
 )
 
 /**
@@ -42,6 +54,9 @@ class ProgressStore(context: Context) {
     private val amalanXp = mutableStateMapOf<String, Int>()
     private val gemsByKey = mutableStateMapOf<String, Int>()
     private val frozenByKey = mutableStateMapOf<String, Boolean>()
+    private val missed = mutableStateMapOf<String, Boolean>()
+    private val qadhaDone = mutableStateMapOf<String, Boolean>()
+    private val tadarusPages = mutableStateMapOf<String, Int>()
     private var gemsSpent by mutableIntStateOf(0)
 
     var revision by mutableIntStateOf(0)
@@ -76,6 +91,15 @@ class ProgressStore(context: Context) {
                 }
                 key.startsWith(FROZEN_PREFIX) -> if (value == true) {
                     frozenByKey[key.removePrefix(FROZEN_PREFIX)] = true
+                }
+                key.startsWith(MISSED_PREFIX) -> if (value == true) {
+                    missed[key.removePrefix(MISSED_PREFIX)] = true
+                }
+                key.startsWith(QADHA_PREFIX) -> if (value == true) {
+                    qadhaDone[key.removePrefix(QADHA_PREFIX)] = true
+                }
+                key.startsWith(TADARUS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                    tadarusPages[key.removePrefix(TADARUS_PREFIX)] = it
                 }
                 key == GEMS_SPENT_KEY -> (value as? Number)?.toInt()?.let { gemsSpent = it }
             }
@@ -152,8 +176,141 @@ class ProgressStore(context: Context) {
         val k = key(dayKey, kind)
         if (done[k] == true) return
         done[k] = true
-        prefs.edit().putBoolean(DONE_PREFIX + k, true).apply()
+        val editor = prefs.edit().putBoolean(DONE_PREFIX + k, true)
+        // Shalat yang kini dicatat tidak lagi berstatus terlewat/qadha.
+        if (missed.remove(k) == true) editor.remove(MISSED_PREFIX + k)
+        if (qadhaDone.remove(k) == true) editor.remove(QADHA_PREFIX + k)
+        editor.apply()
         revision++
+    }
+
+    /**
+     * Catat satu shalat wajib lengkap dengan XP manual, permata, dan bonus
+     * 5/5 — logika yang sama dipakai Beranda dan aksi notifikasi “Sudah shalat”.
+     * Jumat menggandakan permata (bukan XP), sama seperti perilaku Beranda.
+     */
+    fun recordWajib(dayKey: String, kind: PrayerKind, isFriday: Boolean): RecordResult {
+        if (isDone(dayKey, kind)) return RecordResult(false, 0, 0, false)
+        markDone(dayKey, kind)
+        val xpGained = awardXp(dayKey, kind, XP_MANUAL)
+        val gemsGained = syncGemsFromXp(dayKey, kind.name, xpFor(dayKey, kind), if (isFriday) 2 else 1)
+        val celebrated = celebrateIfComplete(dayKey)
+        return RecordResult(true, xpGained, gemsGained, celebrated)
+    }
+
+    // ------------------------------------------------------------ Qadha (v1.5)
+    // Status “terlewat” hanya dipilih pengguna sendiri (tidak otomatis):
+    // aplikasi tidak tahu uzur siapa pun. Qadha dicatat tanpa XP/permata
+    // agar tidak menjadi ladang poin dan jurnal tetap jujur.
+
+    fun isMissed(dayKey: String, kind: PrayerKind): Boolean {
+        revision
+        return missed[key(dayKey, kind)] == true && done[key(dayKey, kind)] != true
+    }
+
+    fun missedCount(dayKey: String): Int {
+        revision
+        val prefix = "$dayKey|"
+        return missed.count { it.value && it.key.startsWith(prefix) && done[it.key] != true }
+    }
+
+    /** Tandai terlewat: membatalkan catatan selesai (beserta XP/permata nya). */
+    fun markMissed(dayKey: String, kind: PrayerKind) {
+        val k = key(dayKey, kind)
+        if (missed[k] == true && done[k] != true) return
+        done.remove(k)
+        xpByKey.remove(k)
+        mosqueByKey.remove(k)
+        gemsByKey.remove(k)
+        qadhaDone.remove(k)
+        missed[k] = true
+        prefs.edit()
+            .remove(DONE_PREFIX + k)
+            .remove(XP_PREFIX + k)
+            .remove(MOSQUE_PREFIX + k)
+            .remove(GEMS_PREFIX + k)
+            .remove(QADHA_PREFIX + k)
+            .putBoolean(MISSED_PREFIX + k, true)
+            .apply()
+        revision++
+    }
+
+    fun undoMissed(dayKey: String, kind: PrayerKind) {
+        val k = key(dayKey, kind)
+        if (missed.remove(k) != true) return
+        qadhaDone.remove(k)
+        prefs.edit().remove(MISSED_PREFIX + k).remove(QADHA_PREFIX + k).apply()
+        revision++
+    }
+
+    fun isQadhaDone(dayKey: String, kind: PrayerKind): Boolean {
+        revision
+        return qadhaDone[key(dayKey, kind)] == true && missed[key(dayKey, kind)] == true
+    }
+
+    /** Catat qadha untuk shalat terlewat pada hari aslinya. Tanpa XP/permata. */
+    fun markQadhaDone(dayKey: String, kind: PrayerKind): Boolean {
+        val k = key(dayKey, kind)
+        if (missed[k] != true || done[k] == true || qadhaDone[k] == true) return false
+        qadhaDone[k] = true
+        prefs.edit().putBoolean(QADHA_PREFIX + k, true).apply()
+        revision++
+        return true
+    }
+
+    fun undoQadhaDone(dayKey: String, kind: PrayerKind) {
+        val k = key(dayKey, kind)
+        if (qadhaDone.remove(k) != true) return
+        prefs.edit().remove(QADHA_PREFIX + k).apply()
+        revision++
+    }
+
+    /** Daftar (hari, jenis) terlewat yang belum qadha, terlama lebih dulu. */
+    fun pendingQadhaEntries(): List<Pair<String, PrayerKind>> {
+        revision
+        val missedKeys = missed.filter { it.value && done[it.key] != true }.keys
+        return QadhaRules.pendingEntries(missedKeys, qadhaDone.keys, WAJIB)
+    }
+
+    fun pendingQadhaCounts(): Map<PrayerKind, Int> {
+        revision
+        val missedKeys = missed.filter { it.value && done[it.key] != true }.keys
+        return QadhaRules.pendingCounts(missedKeys, qadhaDone.keys, WAJIB)
+    }
+
+    fun totalMissedPending(): Int = pendingQadhaEntries().size
+
+    // ------------------------------------------------------------ Tadarus (v1.6)
+    // Halaman mushaf yang dibaca per hari (perkiraan cetak ±604 halaman/30 juz).
+    // Tanpa XP: tilawah tetap amalan harian biasa di Beranda.
+
+    fun tadarusPages(dayKey: String): Int {
+        revision
+        return tadarusPages[dayKey] ?: 0
+    }
+
+    /** Tambah/kurangi halaman hari itu (dijepit 0..604). Mengembalikan total baru. */
+    fun addTadarusPages(dayKey: String, delta: Int): Int {
+        val next = (tadarusPages(dayKey) + delta).coerceIn(0, ProgressRules.TOTAL_PAGES)
+        if (next == 0) {
+            if (tadarusPages.remove(dayKey) != null) {
+                prefs.edit().remove(TADARUS_PREFIX + dayKey).apply()
+                revision++
+            }
+            return 0
+        }
+        tadarusPages[dayKey] = next
+        prefs.edit().putInt(TADARUS_PREFIX + dayKey, next).apply()
+        revision++
+        return next
+    }
+
+    /** Total halaman pada rentang inklusif [fromDayKey, toDayKey] (kunci yyyy-MM-dd). */
+    fun tadarusPagesInRange(fromDayKey: String, toDayKey: String): Int {
+        revision
+        return tadarusPages.entries
+            .filter { it.key in fromDayKey..toDayKey }
+            .sumOf { it.value }
     }
 
     fun undoDone(dayKey: String, kind: PrayerKind) {
@@ -408,12 +565,18 @@ class ProgressStore(context: Context) {
         for (i in 6 downTo 0) {
             val at = cal.timeInMillis
             val key = dayKey(at, timeZone)
+            val missedToday = missedCount(key)
+            val qadhaPendingToday = missed.entries.count { (k, v) ->
+                v && k.startsWith("$key|") && done[k] != true && qadhaDone[k] != true
+            }
             result += DayProgress(
                 dayKey = key,
                 label = dayLabel.format(Date(at)),
                 count = completedCount(key),
                 amalanCount = completedAmalanCount(key),
                 isToday = key == todayKey,
+                missedCount = missedToday,
+                qadhaPendingCount = qadhaPendingToday,
             )
             cal.add(Calendar.DAY_OF_MONTH, -1)
         }
@@ -442,6 +605,9 @@ class ProgressStore(context: Context) {
         private const val AMALAN_XP_PREFIX = "amalan_xp_"
         private const val GEMS_PREFIX = "gems_"
         private const val FROZEN_PREFIX = "frozen_"
+        private const val MISSED_PREFIX = "missed_"
+        private const val QADHA_PREFIX = "qadha_"
+        private const val TADARUS_PREFIX = "tadarus_"
         private const val GEMS_SPENT_KEY = "gems_spent_total"
 
         /** Nilai satu cek manual, deteksi di masjid, dan bonus melengkapi 5/5. */
@@ -603,6 +769,14 @@ object ProgressRules {
 
     /** Target tantangan bulanan: jumlah amalan pendamping dalam sebulan. */
     const val MONTHLY_AMALAN_TARGET = 60
+
+    /** Perkiraan halaman mushaf standar dalam 30 juz (untuk progres tadarus Ramadhan). */
+    const val TOTAL_PAGES = 604
+    const val PAGES_PER_JUZ = 20
+
+    /** Perkiraan juz selesai dari total halaman (0..30). */
+    fun juzFromPages(pages: Int): Int =
+        (pages.coerceAtLeast(0) / PAGES_PER_JUZ).coerceIn(0, 30)
 
     /** Rangkaian terpanjang dari himpunan hari aktif. */
     fun bestStreak(activeDays: Set<String>): Int {

@@ -8,8 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -67,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -186,7 +189,9 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     val trigger = (listOf(
         store.cityName, store.method, store.madhab, store.ikhtiyatMinutes,
         store.tahajjudOffsetMinutes, store.latitude, store.longitude,
-    ) + SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
+        store.hijriCorrectionDays.toString(),
+    ) + PrayerKind.entries.map { "${store.prayerOffsetMinutes(it)}" } +
+        SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
     @Suppress("UNUSED_EXPRESSION") trigger
 
     val times = remember(trigger, dayStart) { store.prayerTimesFor(dayStart) }
@@ -225,7 +230,9 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         }
     }
     // Tanggal Islam malam ini: yang dimulai sejak Maghrib hari ini (untuk Tarawih).
-    val hijriTonight = IslamicCalendar.islamicDateOnNightOf(dayStart, store.timeZone)
+    val hijriTonight = IslamicCalendar.islamicDateOnNightOf(
+        dayStart, store.timeZone, store.hijriCorrectionDays,
+    )
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -309,12 +316,179 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         }
 
         item {
+            FastingCalendarCard(store = store, todayStart = dayStart, onChanged = onChanged)
+        }
+
+        item {
+            TadarusYearCard(store = store, todayStart = dayStart)
+        }
+
+        item {
             InfoNote(
                 "Penggolongan mu'akkad/ghairu mu'akkad mengikuti pendapat jumhur ulama. " +
                     "Perbedaan furu'iyah adalah khazanah — pilih yang paling sesuai dengan keyakinan " +
                     "dan bimbingan guru Anda."
             )
         }
+    }
+}
+
+/**
+ * Pelacak tadarus sepanjang tahun (v1.7): halaman hari ini dan total bulan
+ * ini, memakai penyimpanan yang sama dengan kartu Ramadhan di Beranda.
+ */
+@Composable
+private fun TadarusYearCard(store: SettingsStore, todayStart: Long) {
+    val context = LocalContext.current
+    val progress = remember(context) { ProgressStore(context) }
+    val tz = store.timeZone
+    val dayKey = ProgressStore.dayKey(todayStart, tz)
+    val monthStartKey = remember(todayStart, tz) {
+        val cal = java.util.Calendar.getInstance(tz).apply {
+            timeInMillis = todayStart
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+        ProgressStore.dayKey(cal.timeInMillis, tz)
+    }
+    val todayPages = progress.tadarusPages(dayKey)
+    val monthPages = progress.tadarusPagesInRange(monthStartKey, dayKey)
+    val goal = store.tadarusGoalPages
+
+    ChunkyCard {
+        SectionTitle(
+            "Tadarus Al-Qur'an",
+            subtitle = "Halaman hari ini $todayPages (target $goal) • bulan ini ±$monthPages halaman",
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            val fraction = if (goal > 0) (todayPages.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier.fillMaxWidth(fraction).height(10.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { progress.addTadarusPages(dayKey, 1) }) {
+                Text("+1 halaman", fontWeight = FontWeight.ExtraBold)
+            }
+            TextButton(onClick = { progress.addTadarusPages(dayKey, -1) }) { Text("−1") }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "±${ProgressRules.juzFromPages(monthPages)} juz bulan ini",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            "Target harian diatur di Pengaturan → Ramadhan & Puasa. Hitungan halaman mengikuti mushaf ±604 halaman/30 juz.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Kalender puasa sunnah 30 hari ke depan (v1.6): menampilkan hari yang
+ * dianjurkan (Ayyamul Bidh, Senin–Kamis, Tasu'a/Asyura, Arafah, 6 Syawal,
+ * Ramadhan, dan Daud bila diaktifkan) beserta hari terlarang. Waktu imsak
+ * dan Maghrib tiap hari ikut ditampilkan.
+ */
+@Composable
+private fun FastingCalendarCard(store: SettingsStore, todayStart: Long, onChanged: () -> Unit) {
+    val tz = store.timeZone
+    val anchor = store.daudAnchorAt.takeIf { it > 0L }
+    val entries = remember(
+        todayStart, tz, store.hijriCorrectionDays, store.daudAnchorAt,
+        store.method, store.madhab, store.ikhtiyatMinutes, store.highLatitudeRule,
+        store.latitude, store.longitude,
+    ) {
+        FastingRules.nextDays(
+            fromMillis = todayStart,
+            timeZone = tz,
+            correctionDays = store.hijriCorrectionDays,
+            count = 30,
+            daudAnchorMillis = anchor,
+        ).filter { it.suggested || it.forbidden || it.dayStart == todayStart }
+            .map { day -> day to store.prayerTimesFor(day.dayStart) }
+    }
+
+    ChunkyCard {
+        SectionTitle(
+            "Kalender Puasa Sunnah",
+            subtitle = "30 hari ke depan • hari terlarang ditandai",
+        )
+        Spacer(Modifier.height(8.dp))
+        if (anchor == null) {
+            TextButton(
+                onClick = {
+                    store.updateDaudAnchorAt(todayStart)
+                    onChanged()
+                },
+            ) { Text("Mulai puasa Daud — hari ini puasa", fontWeight = FontWeight.ExtraBold) }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Puasa Daud aktif (berselang sehari sejak ${Formatters.dateLong(anchor, tz)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        store.updateDaudAnchorAt(0L)
+                        onChanged()
+                    },
+                ) { Text("Hentikan") }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        entries.forEach { (day, times) ->
+            val isToday = day.dayStart == todayStart
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isToday) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.5.dp,
+                    if (day.forbidden) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(
+                        "${Formatters.dateLong(day.dayStart, tz)} • ${day.hijri}" +
+                            if (isToday) " • hari ini" else "",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        when {
+                            day.forbidden -> "Hari terlarang berpuasa"
+                            day.suggested -> day.reasons.joinToString(" • ") { it.label }
+                            else -> "Tidak ada anjuran khusus"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (day.suggested || day.forbidden) FontWeight.Bold else FontWeight.Normal,
+                        color = when {
+                            day.forbidden -> MaterialTheme.colorScheme.error
+                            day.suggested -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        "Imsak ${Formatters.time(times.imsak, tz)} • Maghrib ${Formatters.time(times.maghrib, tz)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        InfoNote("Puasa Arafah bagi yang tidak berhaji. Awal Ramadhan & Syawal mengikuti sidang isbat setempat; tanggal di sini memakai kalender tabular plus koreksi Hijriah Anda.")
     }
 }
 
