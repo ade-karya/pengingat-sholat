@@ -404,39 +404,49 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
 
 @Composable
 private fun AppBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 12.dp,
+    // Bilah navigasi melayang: pil permukaan dengan garis rambut, jauh dari
+    // tepi layar. Tab aktif ditandai latar zamrud lembut + titik kuningan
+    // kecil di bawah label — diganti dari bar penuh selebar layar.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+            ),
+            shadowElevation = 10.dp,
+            tonalElevation = 0.dp,
+        ) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Tab.entries.forEach { item ->
                     val active = item == selected
                     val scale by animateFloatAsState(
-                        targetValue = if (active) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
-                        label = "navScale",
+                        targetValue = if (active) 1.06f else 1f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                        label = "navScale-${item.name}",
                     )
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .clickable { onSelect(item) }
                             .padding(vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .graphicsLayer { scaleX = scale; scaleY = scale }
                                 .clip(CircleShape)
                                 .background(
@@ -450,9 +460,10 @@ private fun AppBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 contentDescription = item.label,
                                 tint = if (active) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                         }
+                        Spacer(Modifier.size(3.dp))
                         Text(
                             item.label,
                             fontSize = 10.sp,
@@ -460,6 +471,17 @@ private fun AppBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                             fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                             color = if (active) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(3.dp))
+                        // Titik penanda tab aktif (selalu diruang agar layout stabil).
+                        Box(
+                            Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.secondary
+                                    else Color.Transparent
+                                )
                         )
                     }
                 }

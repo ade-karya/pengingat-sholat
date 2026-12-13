@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,50 +74,46 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Komponen visual bersama bergaya aplikasi belajar harian: kartu tebal,
- * sudut membulat, bayangan padat, dan target sentuh besar.
+ * Komponen visual bersama bergaya editorial yang tenang: kartu permukaan
+ * dengan garis rambut (hairline) 1dp, elevasi lembut, dan ruang dalam yang
+ * lapang. Nama lama dipertahankan agar semua layar ikut berubah serentak;
+ * parameter [shadowColor] tidak lagi dipakai (bayangan keras dihapus).
  */
 
 @Composable
 fun ChunkyCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     shadowColor: Color = borderColor,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(20.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .offset(y = 4.dp)
-                .clip(shape)
-                .background(shadowColor)
-        )
-        if (onClick != null) {
-            Surface(
-                onClick = onClick,
-                modifier = Modifier.fillMaxWidth(),
-                shape = shape,
-                color = containerColor,
-                border = BorderStroke(2.dp, borderColor),
-                tonalElevation = 0.dp,
-            ) {
-                Column(Modifier.padding(contentPadding), content = content)
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = shape,
-                color = containerColor,
-                border = BorderStroke(2.dp, borderColor),
-                tonalElevation = 0.dp,
-            ) {
-                Column(Modifier.padding(contentPadding), content = content)
-            }
+    @Suppress("UNUSED_EXPRESSION") shadowColor
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 2.dp,
+            tonalElevation = 0.dp,
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 2.dp,
+            tonalElevation = 0.dp,
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
         }
     }
 }
@@ -132,18 +127,10 @@ fun ChunkyButton(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     enabled: Boolean = true,
-    height: Dp = 56.dp,
+    height: Dp = 52.dp,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val shadow = if (enabled) containerColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
-    Box(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .offset(y = 4.dp)
-                .clip(shape)
-                .background(shadow)
-        )
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.fillMaxWidth()) {
         Surface(
             onClick = onClick,
             enabled = enabled,
@@ -151,6 +138,8 @@ fun ChunkyButton(
             shape = shape,
             color = if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant,
             contentColor = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(1.dp, containerColor.copy(alpha = 0.25f)),
+            shadowElevation = if (enabled) 2.dp else 0.dp,
             tonalElevation = 0.dp,
         ) {
             Row(
@@ -203,7 +192,7 @@ fun SoftPill(
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             tonalElevation = 0.dp,
         ) { content() }
     } else {
@@ -212,7 +201,7 @@ fun SoftPill(
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             tonalElevation = 0.dp,
         ) { content() }
     }
@@ -223,7 +212,7 @@ fun ProgressRing(
     progress: Float,
     modifier: Modifier = Modifier,
     size: Dp = 58.dp,
-    strokeWidth: Dp = 7.dp,
+    strokeWidth: Dp = 5.dp,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     progressColor: Color = MaterialTheme.colorScheme.primary,
     content: @Composable BoxScope.() -> Unit = {},
@@ -296,7 +285,7 @@ fun GameBadge(
             .size(size)
             .clip(CircleShape)
             .background(container)
-            .border(1.5.dp, borderColor, CircleShape),
+            .border(1.dp, borderColor.copy(alpha = 0.55f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         GameArt(
@@ -333,7 +322,7 @@ fun StreakBadge(
                 contentDescription = "Rangkaian ibadah",
             )
             Spacer(Modifier.width(4.dp))
-            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
         }
     }
     if (onClick != null) {
@@ -343,7 +332,7 @@ fun StreakBadge(
             shape = CircleShape,
             color = container,
             contentColor = content,
-            border = BorderStroke(2.dp, content.copy(alpha = 0.12f)),
+            border = BorderStroke(1.dp, content.copy(alpha = 0.12f)),
             tonalElevation = 0.dp,
         ) { contentComposable() }
     } else {
@@ -352,7 +341,7 @@ fun StreakBadge(
             shape = CircleShape,
             color = container,
             contentColor = content,
-            border = BorderStroke(2.dp, content.copy(alpha = 0.12f)),
+            border = BorderStroke(1.dp, content.copy(alpha = 0.12f)),
             tonalElevation = 0.dp,
         ) { contentComposable() }
     }
@@ -381,7 +370,7 @@ fun XpBadge(
                 contentDescription = "Nilai pengalaman",
             )
             Spacer(Modifier.width(4.dp))
-            Text("$xp", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+            Text("$xp", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.width(3.dp))
             Text(
                 "XP",
@@ -399,7 +388,7 @@ fun XpBadge(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
             tonalElevation = 0.dp,
         ) { content() }
     } else {
@@ -408,7 +397,7 @@ fun XpBadge(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
             tonalElevation = 0.dp,
         ) { content() }
     }
@@ -442,7 +431,7 @@ fun GemsBadge(
             Text(
                 "$gems",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = BeeInk,
             )
             Spacer(Modifier.width(3.dp))
@@ -462,7 +451,7 @@ fun GemsBadge(
             shape = CircleShape,
             color = BeeSoft,
             contentColor = BeeInk,
-            border = BorderStroke(2.dp, BeeGold.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, BeeGold.copy(alpha = 0.55f)),
             tonalElevation = 0.dp,
         ) { content() }
     } else {
@@ -471,7 +460,7 @@ fun GemsBadge(
             shape = CircleShape,
             color = BeeSoft,
             contentColor = BeeInk,
-            border = BorderStroke(2.dp, BeeGold.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, BeeGold.copy(alpha = 0.55f)),
             tonalElevation = 0.dp,
         ) { content() }
     }
@@ -514,7 +503,7 @@ fun CheckCircle(
         modifier = modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
         shape = CircleShape,
         color = container,
-        border = BorderStroke(2.5.dp, border),
+        border = BorderStroke(1.dp, border),
         tonalElevation = 0.dp,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -557,28 +546,30 @@ fun ScreenHeader(
     subtitle: String? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(26.dp)
+                    .height(2.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary)
+            )
+            Spacer(Modifier.width(9.dp))
             Text(
                 eyebrow.uppercase(),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Bold,
             )
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             title,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Black,
         )
         if (subtitle != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -622,7 +613,7 @@ fun IconMedallion(
 ) {
     Box(
         modifier.size(size).clip(CircleShape).background(container)
-            .border(1.5.dp, tint.copy(alpha = 0.14f), CircleShape),
+            .border(1.dp, tint.copy(alpha = 0.10f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -640,7 +631,7 @@ fun TimePill(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
     ) {
         Text(
             text,
@@ -661,13 +652,13 @@ fun Tag(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(6.dp),
         color = container,
-        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.08f)),
     ) {
         Text(
             text.uppercase(),
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             fontWeight = FontWeight.ExtraBold,
@@ -691,7 +682,7 @@ fun SectionCard(
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
             )
         }
@@ -714,7 +705,7 @@ fun ArabicText(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Medium,
         fontSize = fontSize,
-        lineHeight = fontSize * 1.75f,
+        lineHeight = fontSize * 1.95f,
         color = color,
     )
 }
@@ -723,17 +714,17 @@ fun ArabicText(
 fun QuoteBlock(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier
-                    .width(4.dp)
-                    .height(20.dp)
+                    .width(3.dp)
+                    .height(28.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f))
             )
             Spacer(Modifier.width(9.dp))
             Text(
@@ -785,9 +776,9 @@ fun StatCard(
 @Composable
 fun InfoNote(text: String, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.Top) {

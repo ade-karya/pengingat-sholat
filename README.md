@@ -62,9 +62,15 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 ## Fitur
 
 - Hitung mundur shalat wajib berikutnya + daftar jadwal & sunnah hari ini (ketuk untuk dalil)
-- **Tampilan baru ala Duolingo yang sopan**: kartu membulat tebal dengan bayangan padat, aksen
-  hijau zamrud–mangga–biru langit, font Nunito, animasi halus (transisi tab, progresion ring/bar,
-  check-in memantul, confetti kecil saat misi 5/5 selesai), umpan balik instan, target sentuh besar
+- **Tampilan editorial “Zamrud Senja”** (v1.5.0): latar gading hangat, zamrud tua yang tenang
+  dengan aksen kuningan lembut, judul & angka waktu berhuruf serif, kartu permukaan bergaris
+  rambut 1dp dengan elevasi halus (bayangan keras ala versi lalu dihapus), dan hierarki Beranda
+  yang ditata ulang — sapaan ringkas → shalat berikutnya → jadwal & ceklis lima waktu → pintasan
+  tab → dalil hari ini → amalan pendamping → progres (rangkaian/XP/permata/level/strip pekan
+  dikumpulkan di satu bagian bawah) → langkah harian & peti → janji akhirat. Bilah navigasi
+  bawah kini melayang sebagai pil dengan penanda titik kuningan pada tab aktif. Animasi halus
+  (transisi tab, ring/bar progres, check-in memantul, confetti kecil saat 5/5 selesai) dan
+  target sentuh besar tetap dipertahankan
 - **Misi harian & nilai (XP)**: catat 5 shalat fardhu (tombol hanya aktif setelah masuk waktu),
   ring progres, strip 7 hari, *streak* (hari dengan ≥1 shalat tercatat), level 1–10. Nilai: cek manual
   **+10 XP**, terdeteksi di masjid **+25 XP**, melengkapi 5/5 bonus **+20 XP**. Tanpa leaderboard/akun
@@ -317,7 +323,7 @@ app/src/main/java/id/attauhid/sholatku/
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver, AdhanRules/AdhanService/AdhanActivity (rekaman pengingat adzan), AlarmHealth (pusat keandalan), KhusyukRules/KhusyukManager/KhusyukReceiver (mode khusyuk)
 ├── widget/                  # widget layar utama + ubin Quick Settings \u201cSholat Berikutnya\u201d
 ├── security/                # AppLock — kunci biometrik platform (opt-in)
-└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner, AmalanSession (sesi amal 60 detik), ImamActivity, TasbihActivity, OnboardingScreen, MonthlyScheduleDialog, Backup (data)
+└── ui/                      # tema Zamrud Senja (zamrud + kuningan, serif), komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner, AmalanSession (sesi amal 60 detik), ImamActivity, TasbihActivity, OnboardingScreen, MonthlyScheduleDialog, Backup (data)
 ```
 
 ## Lisensi & penggunaan
@@ -436,6 +442,16 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
   exact-alarm berubah; **cadangan JSON** ekspor-impor lewat SAF. Quick-win Prioritas 2–3:
   offset per waktu ±15 mnt mengikuti masjid setempat, jeda iqamah per waktu, koreksi Hijriah ±2 hari,
   baris Imsak–Syuruq, mode fokus & kurangi animasi.
+- **v1.5.0** — rombak UI/UX total menjadi bahasa visual editorial “Zamrud Senja”: palet zamrud tua
+  + kuningan lembut di atas gading hangat (warna jenuh lama diturunkan kejenuhannya), tipografi
+  serif untuk judul & angka waktu dengan Nunito untuk isi, kartu bergaris rambut 1dp tanpa
+  bayangan keras, tombol & lencana yang lebih tipis, kepala layar bergaris kuningan, bilah
+  navigasi bawah melayang (pil) dengan titik penanda tab aktif, serta penataan ulang posisi
+  semua bagian di kelima tab — terutama Beranda: sapaan dibuat ringkas (lencana progres turun
+  ke bagian “Progres pekan ini”), jadwal lima waktu & ceklis menjadi fokus tepat di bawah
+  shalat berikutnya, pintasan tab naik ke atas dalil, dan langkah harian/peti diturunkan
+  sebelum penutup “Janji akhirat”. Widget & warna sistem diselaraskan; golden screenshot
+  Paparazzi diperbarui. Tanpa perubahan hisab, alarm, atau data.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

@@ -39,7 +39,6 @@ import id.attauhid.sholatku.data.AudioRules
 import id.attauhid.sholatku.data.BackupCodec
 import id.attauhid.sholatku.data.IslamicCalendar
 import id.attauhid.sholatku.data.IqamahTiming
-import id.attauhid.sholatku.data.PrayerCalculator
 import id.attauhid.sholatku.data.QadhaRules
 import id.attauhid.sholatku.data.ReminderKind
 import id.attauhid.sholatku.data.SnoozeRules
@@ -494,6 +493,7 @@ class FeatureRulesTest {
         val plain = CircleRules.weeklySummary(prayers = 0, activeDays = 0, streak = 0, reminded = 0)
         assertTrue(plain.contains("0 shalat"))
         assertTrue(!plain.contains("rangkaian"))
+    }
 
     @Test
     fun adzan_rekaman_hanya_untuk_shalat_wajib() {
@@ -641,9 +641,10 @@ class FeatureRulesTest {
         // Kurangi tidak pernah negatif.
         assertEquals(0, TasbihRules.decrement(TasbihState(count = 0, rounds = 3)).count)
         assertEquals(4, TasbihRules.decrement(TasbihState(count = 5, rounds = 3)).count)
+    }
 
     @Test
-fun audio_adzan_hanya_untuk_wajib_sesuai_mode() {
+    fun audio_adzan_hanya_untuk_wajib_sesuai_mode() {
         // Mode mati: tidak ada bunyi panjang sama sekali.
         assertTrue(!AudioRules.playsAdzan(AdzanMode.OFF, ReminderKind.WAJIB, PrayerKind.FAJR))
         assertTrue(!AudioRules.playsAdzan(AdzanMode.OFF, ReminderKind.WAJIB, PrayerKind.DHUHR))
