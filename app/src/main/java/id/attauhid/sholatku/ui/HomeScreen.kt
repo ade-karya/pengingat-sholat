@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,12 +40,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmOff
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
@@ -85,6 +88,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -560,6 +565,17 @@ fun HomeScreen(
                     previousWajibMillis = previousWajib,
                     tz = tz,
                     iqamahMillis = nextIqamahAt,
+                )
+            }
+
+            item {
+                PrayerTimesStrip(
+                    times = todayWajib,
+                    nextWajib = nextWajib,
+                    now = now,
+                    tz = tz,
+                    expanded = showAllSchedule,
+                    onToggleExpand = { showAllSchedule = !showAllSchedule },
                 )
             }
 
@@ -4218,6 +4234,170 @@ private fun QuickTile(
             color = content.copy(alpha = 0.75f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PrayerTimesStrip(
+    times: List<Pair<PrayerKind, Long>>,
+    nextWajib: Reminder?,
+    now: Long,
+    tz: TimeZone,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+) {
+    // TitleView + MealsListView template Fitness App: judul seksi dengan
+    // aksi panah di kanan, lalu baris kartu horizontal bergaya MealsView
+    // (lebar 130dp, gradien miring, radius sudut kanan-atas 54dp, gambar
+    // menonjol di atas kartu). Isinya waktu shalat wajib hari ini.
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Jadwal hari ini",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                fontSize = 18.sp,
+                letterSpacing = 0.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClick = onToggleExpand)
+                    .padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (expanded) "Tutup" else "Semua",
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 16.sp,
+                    letterSpacing = 0.5.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = if (expanded) "Tutup semua jadwal" else "Lihat semua jadwal",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(end = 12.dp),
+        ) {
+            items(times) { (kind, at) ->
+                PrayerMealCard(
+                    kind = kind,
+                    at = at,
+                    isNext = nextWajib?.triggerMillis == at,
+                    isPast = at <= now,
+                    now = now,
+                    tz = tz,
+                )
+            }
+        }
+    }
+}
+
+private fun prayerGradient(kind: PrayerKind): Pair<Color, Color> = when (kind) {
+    PrayerKind.FAJR -> Color(0xFFFA7D82) to Color(0xFFFFB295)
+    PrayerKind.DHUHR -> Color(0xFF738AE6) to Color(0xFF5C5EDD)
+    PrayerKind.ASR -> Color(0xFFFE95B6) to Color(0xFFFF5287)
+    PrayerKind.MAGHRIB -> Color(0xFF6F72CA) to Color(0xFF1E1466)
+    PrayerKind.ISHA -> Color(0xFF2633C5) to Color(0xFF6A88E5)
+    else -> Color(0xFF738AE6) to Color(0xFF5C5EDD)
+}
+
+@Composable
+private fun PrayerMealCard(
+    kind: PrayerKind,
+    at: Long,
+    isNext: Boolean,
+    isPast: Boolean,
+    now: Long,
+    tz: TimeZone,
+) {
+    val (startColor, endColor) = prayerGradient(kind)
+    val shape = RoundedCornerShape(
+        topStart = 8.dp,
+        bottomStart = 8.dp,
+        bottomEnd = 8.dp,
+        topEnd = 54.dp,
+    )
+    Box(Modifier.width(130.dp).height(216.dp)) {
+        Box(
+            Modifier
+                .padding(top = 32.dp, start = 8.dp, end = 8.dp, bottom = 16.dp)
+                .fillMaxSize()
+                .shadow(8.dp, shape, clip = false, spotColor = endColor.copy(alpha = 0.6f))
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(startColor, endColor),
+                        start = androidx.compose.ui.geometry.Offset.Zero,
+                        end = androidx.compose.ui.geometry.Offset.Infinite,
+                    )
+                )
+                .padding(start = 16.dp, end = 16.dp, top = 54.dp, bottom = 8.dp),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Text(
+                    kind.label,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    letterSpacing = 0.2.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (isPast) "Sudah masuk,\ntelah lewat" else if (isNext) "Shalat,\nberikutnya" else "Hari ini,\ndalam ${compactCountdown(at, now)}",
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.2.sp,
+                    color = Color.White,
+                    lineHeight = 13.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        Formatters.time(at, tz),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 24.sp,
+                        letterSpacing = 0.2.sp,
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        if (isPast) Icons.Filled.Check else Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .padding(bottom = 3.dp)
+                            .size(14.dp),
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier
+                .padding(top = 0.dp, start = 0.dp)
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.2f)),
+        )
+        GameArt(
+            resId = prayerArt(kind),
+            modifier = Modifier.padding(start = 8.dp).size(80.dp),
         )
     }
 }
