@@ -23,15 +23,10 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, PrayerWidgetProvider::class.java))
-            for (id in ids) updateWidget(context, manager, id)
-        }
+        data class NextPrayer(val kind: PrayerKind, val atMillis: Long, val label: String)
 
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
-            val store = SettingsStore(context)
-            val now = System.currentTimeMillis()
+        /** Shalat wajib berikutnya (dipakai widget & QS tile). */
+        fun nextPrayer(store: SettingsStore, now: Long): NextPrayer {
             val today = store.prayerTimesFor(now)
             val tomorrow = store.prayerTimesFor(
                 ScheduleBuilder.addDaysMillis(now, 1, store.timeZone)
@@ -48,14 +43,35 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
             val next = candidates.firstOrNull { it.second > now } ?: (PrayerKind.FAJR to tomorrow.fajr)
             val label = if (next.first == PrayerKind.DHUHR && isFriday && next.second == today.dhuhr) "Jumat" else next.first.label
-            val timeFmt = SimpleDateFormat("HH:mm", Locale("id", "ID")).apply { timeZone = store.timeZone }
-            val dateFmt = SimpleDateFormat("EEEE, d MMM yyyy", Locale("id", "ID")).apply { timeZone = store.timeZone }
-            val diffMin = ((next.second - now) / 60000L)
-            val countdown = when {
+            return NextPrayer(next.first, next.second, label)
+        }
+
+        fun countdownText(now: Long, atMillis: Long): String {
+            val diffMin = ((atMillis - now) / 60000L)
+            return when {
                 diffMin >= 60 -> "dalam ${diffMin / 60} jam ${diffMin % 60} menit"
                 diffMin > 0 -> "dalam $diffMin menit"
                 else -> ""
             }
+        }
+
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, PrayerWidgetProvider::class.java))
+            for (id in ids) updateWidget(context, manager, id)
+            // Widget jadwal hari ini memakai data & momentum pemutakhiran yang sama.
+            PrayerScheduleWidgetProvider.updateAll(context)
+        }
+
+        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+            val store = SettingsStore(context)
+            val now = System.currentTimeMillis()
+            val nextP = nextPrayer(store, now)
+            val next = nextP.kind to nextP.atMillis
+            val label = nextP.label
+            val timeFmt = SimpleDateFormat("HH:mm", Locale("id", "ID")).apply { timeZone = store.timeZone }
+            val dateFmt = SimpleDateFormat("EEEE, d MMM yyyy", Locale("id", "ID")).apply { timeZone = store.timeZone }
+            val countdown = countdownText(now, next.second)
 
             val views = RemoteViews(context.packageName, R.layout.widget_prayer).apply {
                 setTextViewText(R.id.widget_next_name, label)

@@ -146,6 +146,18 @@ object Qibla {
     const val KAABA_LAT = 21.422487
     const val KAABA_LNG = 39.826206
 
+    /**
+     * Selisih terarah kiblat terhadap azimut matahari (derajat, dinormalisasi
+     * ke (−180°, 180°]). Positif berarti kiblat berada searah jarum jam —
+     * yaitu ke **kanan** — dari arah matahari; negatif berarti ke kiri.
+     */
+    fun relativeToSunDegrees(qiblaBearingDegrees: Double, sunAzimuthDegrees: Double): Double {
+        var diff = (qiblaBearingDegrees - sunAzimuthDegrees) % 360.0
+        if (diff > 180.0) diff -= 360.0
+        if (diff <= -180.0) diff += 360.0
+        return diff
+    }
+
     fun bearingDegrees(latitude: Double, longitude: Double): Double {
         val lat1 = Math.toRadians(latitude)
         val lat2 = Math.toRadians(KAABA_LAT)

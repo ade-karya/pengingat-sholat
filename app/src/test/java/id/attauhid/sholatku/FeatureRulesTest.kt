@@ -22,9 +22,18 @@ import id.attauhid.sholatku.data.SurgaInfo
 import id.attauhid.sholatku.data.TilawahSession
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
+import id.attauhid.sholatku.alarm.AdhanRules
+import id.attauhid.sholatku.alarm.AlarmHealth
+import id.attauhid.sholatku.alarm.KhusyukRules
 import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.location.MosqueFinder
+import id.attauhid.sholatku.data.PrayerCalculator
+import id.attauhid.sholatku.data.TasbihRules
+import id.attauhid.sholatku.data.TasbihState
+import id.attauhid.sholatku.data.VibrationLevel
+import id.attauhid.sholatku.data.VibrationPatterns
 import id.attauhid.sholatku.data.PrayerKind
+import id.attauhid.sholatku.data.Qibla
 import id.attauhid.sholatku.update.Version
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -467,5 +476,152 @@ class FeatureRulesTest {
         val plain = CircleRules.weeklySummary(prayers = 0, activeDays = 0, streak = 0, reminded = 0)
         assertTrue(plain.contains("0 shalat"))
         assertTrue(!plain.contains("rangkaian"))
+
+    @Test
+    fun adzan_rekaman_hanya_untuk_shalat_wajib() {
+        // Batasan fatwa Lajnah Daimah: rekaman hanya pengingat waktu wajib.
+        assertTrue(AdhanRules.shouldPlayAdhan("WAJIB", "wajib_fajr_20700", adhanEnabled = true, soundEnabled = true))
+        assertTrue(AdhanRules.shouldPlayAdhan(null, "wajib_maghrib_20700", adhanEnabled = true, soundEnabled = true))
+        assertTrue(AdhanRules.shouldPlayAdhan("", "wajib_dhuhr_20700", adhanEnabled = true, soundEnabled = true))
+
+        // Tidak untuk sunnah / pengingat awal, walau sakelar menyala.
+        assertTrue(!AdhanRules.shouldPlayAdhan("SUNNAH", "sunnah_dhuha_20700", adhanEnabled = true, soundEnabled = true))
+        assertTrue(!AdhanRules.shouldPlayAdhan("PRE_WAJIB", "pre_fajr_20700", adhanEnabled = true, soundEnabled = true))
+        assertTrue(!AdhanRules.shouldPlayAdhan(null, "sunnah_witir_20700", adhanEnabled = true, soundEnabled = true))
+        assertTrue(!AdhanRules.shouldPlayAdhan(null, "pre_isha_20700", adhanEnabled = true, soundEnabled = true))
+
+        // Extra kind yang diketahui lebih dipercaya daripada awalan id.
+        assertTrue(!AdhanRules.shouldPlayAdhan("SUNNAH", "wajib_fajr_20700", adhanEnabled = true, soundEnabled = true))
+
+        // Opt-in & sakelar suara induk harus sama-sama aktif.
+        assertTrue(!AdhanRules.shouldPlayAdhan("WAJIB", "wajib_fajr_20700", adhanEnabled = false, soundEnabled = true))
+        assertTrue(!AdhanRules.shouldPlayAdhan("WAJIB", "wajib_fajr_20700", adhanEnabled = true, soundEnabled = false))
+    }
+
+    @Test
+    fun khusyuk_jendela_dan_pembisuan() {
+        val base = 1_700_000_000_000L
+        val times = PrayerTimes(
+            fajr = base, sunrise = base + 7_200_000L, dhuhr = base + 21_600_000L,
+            asr = base + 32_400_000L, maghrib = base + 43_200_000L,
+            isha = base + 50_400_000L, imsak = base - 600_000L,
+        )
+        val windows = KhusyukRules.windowsForDay(times, beforeMinutes = 10, afterMinutes = 15, isFriday = true)
+        assertEquals(5, windows.size)
+        assertEquals("Subuh", windows[0].label)
+        assertEquals(base - 10 * 60_000L, windows[0].start)
+        assertEquals(base + 15 * 60_000L, windows[0].end)
+        // Jumat: Dzuhur berlabel Jumat.
+        assertTrue(windows.any { it.label == "Jumat" && it.prayerAt == times.dhuhr })
+
+        val inside = KhusyukRules.activeWindow(windows, base + 60_000L)
+        assertEquals("Subuh", inside?.label)
+        assertEquals(null, KhusyukRules.activeWindow(windows, base + 20 * 60_000L))
+
+        // Sesi manual berakhir sesudah shalat wajib berikutnya.
+        val manual = KhusyukRules.manualSession(
+            listOf("Ashar" to base + 32_400_000L, "Maghrib" to base + 43_200_000L),
+            now = base + 33_000_000L, afterMinutes = 10,
+        )
+        assertEquals("Maghrib", manual?.first)
+        assertEquals(base + 43_200_000L + 10 * 60_000L, manual?.second)
+
+        // Khusyuk tidak pernah membisukan wajib; hanya sunnah/persiapan saat aktif.
+        assertTrue(!KhusyukRules.shouldSuppressReminder("WAJIB", "wajib_fajr_1", khusyukActive = true))
+        assertTrue(KhusyukRules.shouldSuppressReminder("SUNNAH", "sunnah_dhuha_1", khusyukActive = true))
+        assertTrue(KhusyukRules.shouldSuppressReminder("PRE_WAJIB", "pre_fajr_1", khusyukActive = true))
+        assertTrue(!KhusyukRules.shouldSuppressReminder("SUNNAH", "sunnah_dhuha_1", khusyukActive = false))
+        assertTrue(KhusyukRules.shouldSuppressReminder(null, "sunnah_witir_1", khusyukActive = true))
+    }
+
+    @Test
+    fun keandalan_alarm_deteksi_masalah() {
+        fun snapshot(
+            notificationsEnabled: Boolean = true,
+            notificationsGranted: Boolean = true,
+            channelEnabled: Boolean = true,
+            exactAllowed: Boolean = true,
+            batteryUnrestricted: Boolean = true,
+            zenFilter: Int = AlarmHealth.ZEN_ALL,
+            fullScreenAllowed: Boolean = true,
+            adhanEnabled: Boolean = false,
+        ) = AlarmHealth.Snapshot(
+            notificationsEnabled, notificationsGranted, channelEnabled, exactAllowed,
+            batteryUnrestricted, zenFilter, fullScreenAllowed, adhanEnabled,
+        )
+
+        assertTrue(AlarmHealth.issues(snapshot()).isEmpty())
+        assertEquals(0, AlarmHealth.criticalCount(snapshot()))
+
+        // Masalah kritis yang menggagalkan pengingat.
+        assertEquals(1, AlarmHealth.criticalCount(snapshot(notificationsEnabled = false)))
+        assertEquals(1, AlarmHealth.criticalCount(snapshot(notificationsGranted = false)))
+        assertEquals(1, AlarmHealth.criticalCount(snapshot(channelEnabled = false)))
+        assertEquals(1, AlarmHealth.criticalCount(snapshot(exactAllowed = false)))
+
+        // Baterai terbatas & DND total: peringatan, bukan kritis.
+        val warned = AlarmHealth.issues(snapshot(batteryUnrestricted = false, zenFilter = AlarmHealth.ZEN_NONE))
+        assertEquals(0, warned.count { it.severity == AlarmHealth.Severity.CRITICAL })
+        assertEquals(2, warned.size)
+
+        // Layar penuh hanya relevan bila rekaman adzan aktif, dan hanya WARNING.
+        assertTrue(AlarmHealth.issues(snapshot(fullScreenAllowed = false, adhanEnabled = false)).isEmpty())
+        val fs = snapshot(fullScreenAllowed = false, adhanEnabled = true)
+        assertEquals(1, AlarmHealth.issues(fs).count { it.severity == AlarmHealth.Severity.WARNING })
+        assertEquals(0, AlarmHealth.criticalCount(fs))
+    }
+
+    @Test
+    fun posisi_matahari_untuk_kiblat() {
+        val tz = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        fun at(hour: Int): Long = java.util.Calendar.getInstance(tz).apply {
+            set(2025, java.util.Calendar.MARCH, 1, hour, 0, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        // Jakarta (−6,21; 106,85): pagi matahari di timur, sore di barat.
+        val morning = PrayerCalculator.sunPosition(at(9), -6.2088, 106.8456, tz)
+        val afternoon = PrayerCalculator.sunPosition(at(15), -6.2088, 106.8456, tz)
+        val night = PrayerCalculator.sunPosition(at(22), -6.2088, 106.8456, tz)
+        assertTrue("azimut pagi ${morning.azimuthDegrees}", morning.azimuthDegrees in 60.0..130.0)
+        assertTrue("azimut sore ${afternoon.azimuthDegrees}", afternoon.azimuthDegrees in 230.0..300.0)
+        assertTrue(afternoon.azimuthDegrees > morning.azimuthDegrees)
+        assertTrue("ketinggian pagi ${morning.altitudeDegrees}", morning.altitudeDegrees > 20.0)
+        assertTrue("malam harus di bawah ufuk", night.altitudeDegrees < 0.0)
+
+        // Relatif terhadap kiblat Jakarta (±295°): pagi kiblat jauh ke kanan
+        // dari matahari; selisih dinormalisasi ke (−180, 180].
+        val bearing = Qibla.bearingDegrees(-6.2088, 106.8456)
+        assertTrue("bearing Jakarta $bearing", bearing in 290.0..300.0)
+        assertEquals(170.0, Qibla.relativeToSunDegrees(10.0, 200.0), 0.0001) // −190 → +170
+        assertEquals(-170.0, Qibla.relativeToSunDegrees(200.0, 10.0), 0.0001)
+        assertEquals(0.0, Qibla.relativeToSunDegrees(180.0, 180.0), 0.0001)
+        // Pukul 09.00 di Jakarta matahari hampir berlawanan arah kiblat (±180°).
+        assertTrue(kotlin.math.abs(Qibla.relativeToSunDegrees(bearing, morning.azimuthDegrees)) > 150.0)
+    }
+
+    @Test
+    fun pola_getar_dan_tasbih() {
+        // Standar tidak berubah; Lembut hanya penuh untuk sunnah, wajib minimal Standar.
+        assertTrue(VibrationPatterns.patternFor(VibrationLevel.STANDARD, isWajib = true)
+            .contentEquals(longArrayOf(0, 250, 150, 250)))
+        assertTrue(VibrationPatterns.patternFor(VibrationLevel.GENTLE, isWajib = false)
+            .contentEquals(longArrayOf(0, 100, 250, 100)))
+        assertTrue(VibrationPatterns.patternFor(VibrationLevel.GENTLE, isWajib = true)
+            .contentEquals(longArrayOf(0, 250, 150, 250)))
+        // Tegas selalu lebih panjang dari Standar.
+        val strong = VibrationPatterns.patternFor(VibrationLevel.STRONG, isWajib = true)
+        assertTrue(strong.sum() > VibrationPatterns.patternFor(VibrationLevel.STANDARD, true).sum())
+
+        // Tasbih: ketuk menaikkan hitungan; mencapai target menyelesaikan putaran.
+        val (s1, done1) = TasbihRules.tap(TasbihState(count = 0, rounds = 0), target = 33)
+        assertEquals(1, s1.count); assertTrue(!done1)
+        val (s2, done2) = TasbihRules.tap(TasbihState(count = 32, rounds = 1), target = 33)
+        assertEquals(0, s2.count); assertEquals(2, s2.rounds); assertTrue(done2)
+        // Target 0 diklem ke 1 (satu ketukan = selesai).
+        val (s3, done3) = TasbihRules.tap(TasbihState(count = 0, rounds = 0), target = 0)
+        assertTrue(done3); assertEquals(1, s3.rounds)
+        // Kurangi tidak pernah negatif.
+        assertEquals(0, TasbihRules.decrement(TasbihState(count = 0, rounds = 3)).count)
+        assertEquals(4, TasbihRules.decrement(TasbihState(count = 5, rounds = 3)).count)
     }
 }

@@ -149,20 +149,57 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 - Pilihan jam Tahajjud dihitung dari awal sepertiga malam terakhir lokasi (jam aktual, bukan jam tetap)
 - Chip pengaturan responsif — label seperti “15 menit” tidak terpotong pada layar sempit
 - Alarm tepat waktu 7 hari ke depan (`AlarmManager`), pengingat awal opsional (0/5/10/15 mnt sebelum)
+- **Rekaman adzan sebagai pengingat (opt-in, bawaan mati)**: bila diaktifkan di Pengaturan →
+  Notifikasi, rekaman adzan diputar **hanya pada shalat wajib tepat waktu** lewat foreground-service
+  media playback, dengan layar penuh pengingat saat perangkat terkunci dan tombol “Hentikan”.
+  Sumber suara: rekaman bawaan aplikasi (CC0, ±85 detik) atau berkas audio milik pengguna sendiri
+  (dipilih lewat pemilih berkas sistem, hanya dibaca dari perangkat, maksimal 5 menit). Ini
+  **bukan adzan syar'i dan tidak menggantikan adzan masjid**: fatwa Lajnah Daimah menyatakan adzan
+  dari rekaman/kaset tidak sah sebagai adzan shalat — muadzin wajib mengumandangkan langsung pada
+  waktunya. Karena itu rekaman tidak dipakai untuk shalat sunnah, pengingat awal, atau nada dering
+  telepon, tidak disunnahkan untuk dijawab seperti adzan hidup, dan label “bukan pengganti adzan
+  masjid” ditampilkan di layar pengingat. Rujukan: IslamQA 48990 & 149375 (fatwa Lajnah Daimah),
+  115674 (penggunaan suara adzan di perangkat untuk mengingatkan waktu shalat)
 - Jadwal ulang otomatis setelah reboot & setiap notifikasi berbunyi
 - **Lokasi otomatis tiap aplikasi dibuka, hemat baterai**: last-known < 10 menit dipakai tanpa GPS;
   fix baru paling cepat sekali per 3 menit dan berhenti setelah 6 detik; jadwal disusun ulang hanya
   bila berpindah > 1 km atau zona waktu berubah. Hasilnya menampilkan **bendera + kode negara,
   provinsi, dan kota/kabupaten** (reverse-geocode, di-cache 30 hari) — berlaku di Indonesia maupun
   di seluruh dunia; daftar manual berisi 46 kota Indonesia dan kota-kota besar dunia
+- **Ubin Quick Settings “Sholat Berikutnya”**: label + sub-judul berisi nama shalat, jam, dan hitung
+  mundur dari panel pintas Android; ketuk membuka aplikasi. Diperbarui tiap jadwal disusun ulang
+- **Layar Imam**: papan jadwal layar penuh (layar tetap menyala) untuk masjid/musala — shalat
+  berikutnya raksasa, hitung mundur per detik, progres, dan jadwal hari ini dengan baris berikutnya
+  disorot. Dibuka dari kartu Beranda
+- **Kunci biometrik (opt-in)**: aplikasi meminta sidik jari/wajah atau kredensial perangkat saat
+  dibuka (BiometricPrompt platform). Sakelar hanya bisa diaktifkan bila perangkat memang mendukung
+  autentikasi. Pengingat, widget, ubin QS, dan layar adzan tetap berfungsi agar jadwal tidak terlewat
 - Kompas kiblat halus: sensor rotation-vector (fusion sistem; cadangan accelerometer+magnetometer
   berfilter), koreksi deklination magnetik ke utara sejati, dial berputar dengan spring tanpa
   overshoot, indikator akurasi/kalibrasi-8, gelembung level “datar”, getar lembut saat tepat kiblat,
-  sudut kiblat great-circle ke Ka'bah
-- Widget layar utama: shalat berikutnya + hitung mundur kasar
+  sudut kiblat great-circle ke Ka'bah. Tab Kiblat juga punya **mode Matahari** (tanpa sensor):
+  azimut & ketinggian matahari dihitung dari hisab yang sama — pengguna menghadap matahari lalu
+  berputar sebesar selisih kiblat−matahari sesuai penanda pada dial relatif (tidak dipakai saat
+  matahari di bawah ufuk atau hampir tepat di overhead)
+- Widget layar utama: shalat berikutnya + hitung mundur kasar, dan **widget Jadwal Hari Ini**
+  (lima shalat wajib dengan baris berikutnya disorot emas)
+- **Tasbih digital**: lingkaran ketuk besar dengan cincin progres, pilihan dzikir (Subhanallah,
+  Alhamdulillah, Allahu Akbar, tahlil, istighfar, shalawat), target 33/99/100/500/1000 per putaran,
+  getar halus tiap ketukan dan getar panjang saat putaran selesai; hitungan tersimpan di perangkat
+- **Pola getar pengingat**: Lembut / Standar / Tegas & panjang di Pengaturan → Notifikasi
+  (shalat wajib minimal Standar). **Ubin QS “Senter”** menyalakan lampu kilat tanpa izin kamera
 - **Pemeriksaan pembaruan**: tombol “Periksa pembaruan” di Pengaturan memeriksa GitHub Releases lalu
   membuka halaman rilis resmi di browser. Aplikasi **tidak** mengunduh/memasang APK sendiri dan tidak
   meminta izin `REQUEST_INSTALL_PACKAGES` — pola pemasangan-sendiri itulah yang ditandai Play Protect
+- **Pusat Keandalan Alarm** (Pengaturan): memeriksa izin notifikasi, channel “Waktu Sholat & Sunnah”,
+  exact alarm, pembatasan baterai, mode Jangan Ganggu, dan izin layar penuh adzan — tiap masalah
+  dilengkapi tombol “Perbaiki” ke halaman Pengaturan sistem yang tepat, plus tombol **tes notifikasi
+  sekarang** dan **tes alarm 10 detik**. Banner merah di Beranda muncul bila ada masalah kritis
+- **Mode Khusyuk (opt-in)**: jendela senyap di sekitar shalat wajib (menit sebelum/sesudah dapat
+  diatur 0–30). Selama sesi, notifikasi bukan-wajib dari aplikasi ini dibisukan dan — bila pengguna
+  memberi akses kebijakan notifikasi — DND prioritas sistem diaktifkan lalu dipulihkan otomatis.
+  Pengingat shalat wajib **tidak pernah** dibisukan. Dapat dimulai manual dari Beranda/Pengaturan
+  dan diakhiri kapan pun dari notifikasi persistennya
 - Tanpa akun, tanpa iklan, tanpa pelacak; data XP/jurnal hanya di perangkat
 
 ### Izin yang perlu diberikan
@@ -177,8 +214,17 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
    Matikan sakelar kapan pun untuk mencabutnya.
 5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
    OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
-6. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
-   dan pastikan mode Jangan Ganggu tidak memblokirnya.
+6. **Foreground service media playback, wake lock & layar penuh** — hanya berjalan saat rekaman
+   adzan pengingat diputar pada shalat wajib (bila sakelarnya diaktifkan). Izin layar penuh dapat
+   dicabut kapan pun di Pengaturan sistem; tanpa izin itu pengingat tetap tampil sebagai notifikasi.
+7. **Akses kebijakan notifikasi (Jangan Ganggu)** — **hanya bila Anda mengaktifkan Mode Khusyuk**
+   dan menekan “Izinkan akses Jangan Ganggu” di Pengaturan. Tanpa izin ini Mode Khusyuk tetap
+   berjalan terbatas (hanya membisukan notifikasi aplikasinya sendiri). Izin dapat dicabut kapan pun.
+8. **Biometrik** — izin normal (tanpa dialog): hanya dipakai bila Anda mengaktifkan sakelar
+   “Kunci aplikasi dengan biometrik” di Pengaturan → Privasi & Keamanan.
+9. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
+   dan pastikan mode Jangan Ganggu tidak memblokirnya. Kartu **Keandalan Alarm** di Pengaturan
+   memeriksa semuanya dan menyediakan jalan pintas perbaikannya.
 
 > Aplikasi **tidak** meminta izin memasang paket (`REQUEST_INSTALL_PACKAGES`) dan tidak pernah
 > memasang APK dari dalam aplikasi. Membuka/memasang APK hasil unduhan browser tetap tunduk pada
@@ -220,9 +266,10 @@ app/src/main/java/id/attauhid/sholatku/
 │   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid, bukti & integritas
 ├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck, MosqueVerification
 ├── update/                  # Version + Updater (GitHub Releases; membuka halaman rilis resmi di browser, tidak memasang APK)
-├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
-├── widget/                  # widget layar utama
-└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner, AmalanSession (sesi amal 60 detik)
+├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver, AdhanRules/AdhanService/AdhanActivity (rekaman pengingat adzan), AlarmHealth (pusat keandalan), KhusyukRules/KhusyukManager/KhusyukReceiver (mode khusyuk)
+├── widget/                  # widget layar utama + ubin Quick Settings \u201cSholat Berikutnya\u201d
+├── security/                # AppLock — kunci biometrik platform (opt-in)
+└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner, AmalanSession (sesi amal 60 detik), ImamActivity, TasbihActivity
 ```
 
 ## Lisensi & penggunaan
@@ -236,6 +283,8 @@ diunduh ke `app/src/main/res/drawable-nodpi/`, diperkecil menjadi 192×192 px, d
 awalan `game_`. Teks atribusi lengkap serta daftar berkas ada di
 `licenses/OpenMoji-CC-BY-SA-4.0.txt`; atribusi juga ditampilkan di Pengaturan.
 Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
+Rekaman adzan bawaan “The Adhan — Muslim Call to Prayer” oleh Atcovi memakai CC0 1.0
+(Wikimedia Commons), disunting menjadi mono ±85 detik (`licenses/CC0-Adhan-Azeez.txt`).
 
 ## Server verifikasi Firebase (opsional, Fase 4)
 
@@ -304,6 +353,23 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
   izin lokasi “Selalu” di Android 11+ membuka Pengaturan aplikasi; deteksi otomatis mensyaratkan
   izin “Selalu” dan hanya menerima lokasi segar; status notifikasi nonaktif ditampilkan di Beranda;
   aritmetika hari mengikuti kalender zona waktu (aman pada hari DST).
+- **v1.6.0** — Tasbih digital (getar per ketukan, target & putaran, tersimpan); pola getar
+  Lembut/Standar/Tegas; ubin QS “Senter” (tanpa izin kamera); widget Jadwal Hari Ini dengan
+  baris berikutnya disorot.
+- **v1.5.0** — tranche perangkat: ubin Quick Settings “Sholat Berikutnya”; Layar Imam layar-penuh
+  untuk papan masjid; mode kiblat berbasis matahari tanpa sensor (hisab azimut matahari yang sama
+  dengan jadwal shalat); kunci biometrik opt-in saat aplikasi dibuka. Logika “shalat berikutnya”
+  widget kini dipakai bersama ubin QS.
+- **v1.4.4** — Pusat Keandalan Alarm (diagnostik izin notifikasi, channel, exact alarm, baterai,
+  DND, layar penuh + tombol perbaikan & tes alarm 10 detik; banner kritis di Beranda) dan Mode
+  Khusyuk opt-in di sekitar shalat wajib (bisukan sunnah/persiapan, DND prioritas bila diizinkan,
+  wajib tetap berbunyi, mulai/akhiri manual dari Beranda & notifikasi).
+- **v1.4.3** — rekaman adzan sebagai pengingat shalat wajib (opt-in): diputar lewat foreground
+  service media playback dengan layar penuh saat perangkat terkunci, sumber rekaman bawaan (CC0)
+  atau berkas audio pengguna sendiri, berhenti maksimal 5 menit. Sesuai fatwa Lajnah Daimah
+  rekaman adzan TIDAK sah sebagai adzan syar'i, jadi fitur ini hanya pengingat masuk waktu —
+  tidak untuk sunnah/pengingat awal/nada dering, tidak dijawab seperti adzan hidup, dan layar
+  pengingat menegaskan kewajiban tetap menjawab adzan muadzin masjid yang hidup.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

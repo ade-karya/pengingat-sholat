@@ -272,6 +272,38 @@ object PrayerCalculator {
         return declRad to eqTimeMinutes
     }
 
+    /** Posisi matahari hakiki: azimut dari utara sejati (searah jarum jam) & ketinggian (altitude), derajat. */
+    data class SunPosition(val azimuthDegrees: Double, val altitudeDegrees: Double)
+
+    /**
+     * Azimut & altitude matahari pada suatu instan untuk lokasi tertentu.
+     * Sudut jam dihitung dari waktu matahari hakiki (equation of time +
+     * bujur + offset zona, sama seperti solar noon di [compute]); konversi
+     * ekuator→langit memakai komponen East/North/Up:
+     * E = −cos δ·sin H, N = sin δ·cos φ − cos δ·cos H·sin φ, U = sin δ·sin φ + cos δ·cos H·cos φ.
+     */
+    fun sunPosition(epochMillis: Long, latitude: Double, longitude: Double, timeZone: TimeZone): SunPosition {
+        val (declRad, eqTimeMinutes) = sunDeclinationAndEquationOfTime(epochMillis)
+        val tzOffsetMinutes = (timeZone.getOffset(epochMillis) / 60000).toDouble()
+        val solarNoonMinutes = 720.0 - eqTimeMinutes - 4.0 * longitude + tzOffsetMinutes
+
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = epochMillis }
+        val localMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60.0 +
+            cal.get(Calendar.MINUTE) +
+            cal.get(Calendar.SECOND) / 60.0 +
+            cal.get(Calendar.MILLISECOND) / 60000.0
+        val hourAngleRad = Math.toRadians((localMinutes - solarNoonMinutes) / 4.0)
+
+        val latRad = Math.toRadians(latitude)
+        val east = -cos(declRad) * sin(hourAngleRad)
+        val north = sin(declRad) * cos(latRad) - cos(declRad) * cos(hourAngleRad) * sin(latRad)
+        val up = sin(declRad) * sin(latRad) + cos(declRad) * cos(hourAngleRad) * cos(latRad)
+
+        val azimuth = ((Math.toDegrees(kotlin.math.atan2(east, north)) + 360.0) % 360.0)
+        val altitude = Math.toDegrees(kotlin.math.asin(up.coerceIn(-1.0, 1.0)))
+        return SunPosition(azimuthDegrees = azimuth, altitudeDegrees = altitude)
+    }
+
     /** Awal sepertiga malam terakhir: sepertiga terakhir dari rentang Maghrib → Subuh berikutnya. */
     fun lastThirdOfNightStart(today: PrayerTimes, tomorrowFajr: Long): Long {
         val night = tomorrowFajr - today.maghrib

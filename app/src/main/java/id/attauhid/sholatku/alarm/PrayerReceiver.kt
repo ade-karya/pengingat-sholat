@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.data.AmalanInfo
@@ -20,6 +21,7 @@ import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SessionRules
 import id.attauhid.sholatku.data.SettingsStore
+import id.attauhid.sholatku.data.VibrationPatterns
 import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.location.MosqueCheckResult
 import id.attauhid.sholatku.widget.PrayerWidgetProvider
@@ -96,6 +98,8 @@ class PrayerReceiver : BroadcastReceiver() {
         val trigger = intent?.getLongExtra("trigger", System.currentTimeMillis()) ?: System.currentTimeMillis()
 
         AlarmScheduler.ensureChannel(context)
+        AlarmScheduler.ensureAdhanChannel(context)
+        KhusyukManager.ensureChannel(context)
         val store = SettingsStore(context)
         val kind = MosqueCheck.prayerKindFromReminderId(id)
         val dayStart = ScheduleBuilder.dayStartMillis(trigger, store)
@@ -123,11 +127,51 @@ class PrayerReceiver : BroadcastReceiver() {
             "$note\nRencana Anda: $niatLine".trim()
         }
 
-        showPrayerNotification(
-            context = context, store = store, id = id, title = title, body = body,
-            note = effectiveNote, kind = kind, dayKey = dayKey, dayStart = dayStart,
-            trigger = trigger, snoozeCount = 0, followUp = false,
+        // Rekaman adzan HANYA untuk shalat wajib tepat waktu (opt-in) — lihat
+        // AdhanRules. Bukan adzan syar'i dan tidak menggantikan adzan masjid.
+        val wantsAdhan = AdhanRules.shouldPlayAdhan(
+            kindExtra = intent?.getStringExtra("kind"),
+            reminderId = id,
+            adhanEnabled = store.adhanEnabled,
+            soundEnabled = store.soundEnabled,
         )
+        // Mode Khusyuk: selama sesi aktif, pengingat bukan-wajib dibisukan
+        // (tampil senyap di channel khusyuk). Wajib tidak pernah dibisukan.
+        val khusyukSuppress = KhusyukRules.shouldSuppressReminder(
+            kindExtra = intent?.getStringExtra("kind"),
+            reminderId = id,
+            khusyukActive = store.isKhusyukActive(),
+        )
+
+        var adhanHandled = false
+        if (wantsAdhan) {
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    AdhanService.playIntent(context, title, body, effectiveNote, id, trigger),
+                )
+                adhanHandled = true
+            } catch (_: Exception) {
+                // Android menolak start foreground dari latar belakang pada
+                // sebagian versi: jatuh ke notifikasi channel adzan di bawah.
+                adhanHandled = false
+            }
+        }
+
+        if (!adhanHandled) {
+            showPrayerNotification(
+                context = context, store = store, id = id, title = title, body = body,
+                note = effectiveNote, kind = kind, dayKey = dayKey, dayStart = dayStart,
+                trigger = trigger, snoozeCount = 0, followUp = false,
+                channelId = when {
+                    khusyukSuppress -> KhusyukManager.CHANNEL_ID
+                    wantsAdhan -> AlarmScheduler.CHANNEL_ID_ADHAN
+                    else -> AlarmScheduler.CHANNEL_ID
+                },
+                khusyukSilent = khusyukSuppress,
+                adhanFallback = wantsAdhan,
+            )
+        }
 
         // #1 Tindak lanjut otomatis: 15 menit sesudah adzan, bila belum dicatat.
         if (kind != null) {
@@ -175,6 +219,9 @@ class PrayerReceiver : BroadcastReceiver() {
         trigger: Long,
         snoozeCount: Int,
         followUp: Boolean,
+        channelId: String = AlarmScheduler.CHANNEL_ID,
+        khusyukSilent: Boolean = false,
+        adhanFallback: Boolean = false,
     ) {
         val openIntent = PendingIntent.getActivity(
             context, 0,
@@ -184,13 +231,16 @@ class PrayerReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val soundUri: Uri? = if (store.soundEnabled) {
+        // Channel adzan membawa suara berkas adzan sendiri; khusyuk senyap total.
+        val soundUri: Uri? = if (khusyukSilent || adhanFallback) {
+            null
+        } else if (store.soundEnabled) {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         } else {
             null
         }
 
-        val builder = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setContentTitle(title)
             .setContentText(body)
@@ -201,7 +251,12 @@ class PrayerReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .setSound(soundUri)
-            .setVibrate(if (store.vibrateEnabled) longArrayOf(0, 250, 150, 250) else null)
+            .setSilent(khusyukSilent)
+            .setVibrate(
+                if (store.vibrateEnabled && !khusyukSilent) {
+                    VibrationPatterns.patternFor(store.vibrationLevel, isWajib = kind != null)
+                } else null
+            )
 
         if (kind != null) {
             builder.addAction(

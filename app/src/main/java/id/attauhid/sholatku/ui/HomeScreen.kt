@@ -57,7 +57,9 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
@@ -137,6 +139,8 @@ import id.attauhid.sholatku.data.SurgaReward
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
+import id.attauhid.sholatku.alarm.AlarmHealth
+import id.attauhid.sholatku.alarm.KhusyukManager
 import id.attauhid.sholatku.data.prayerTimesFor
 import id.attauhid.sholatku.location.MosqueCheck
 import kotlinx.coroutines.delay
@@ -197,8 +201,8 @@ fun HomeScreen(
     val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(now, tz, times.maghrib)
     val isFriday = Calendar.getInstance(tz).apply { timeInMillis = dayStart }
         .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
-    val canExact = exactAlarmAllowed(context)
     val notificationsEnabled = notificationsEnabled(context)
+
     val hasLocation = hasLocationPermission(context)
     val completedCount = progress.completedCount(dayKey)
     val doneKinds = ProgressStore.WAJIB.filter { progress.isDone(dayKey, it) }.toSet()
@@ -508,17 +512,13 @@ fun HomeScreen(
                 )
             }
 
-            if (!canExact) {
+            val criticalIssues = AlarmHealth.issues(AlarmHealth.read(context, store))
+                .filter { it.severity == AlarmHealth.Severity.CRITICAL }
+            if (criticalIssues.isNotEmpty()) {
                 item {
-                    ExactAlarmBanner(
-                        onOpen = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                context.startActivity(
-                                    Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                        .setData(Uri.parse("package:${context.packageName}"))
-                                )
-                            }
-                        }
+                    AlarmReliabilityBanner(
+                        title = criticalIssues.first().title,
+                        onOpen = onOpenSettings,
                     )
                 }
             }
@@ -548,6 +548,18 @@ fun HomeScreen(
                         }
                     )
                 }
+            }
+
+            item {
+                KhusyukHomeCard(store = store, now = now, onOpenSettings = onOpenSettings)
+            }
+
+            item {
+                ImamHomeCard()
+            }
+
+            item {
+                TasbihHomeCard()
             }
 
             item {
@@ -4241,7 +4253,7 @@ private fun ReminderRow(reminder: Reminder, tz: TimeZone, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ExactAlarmBanner(onOpen: () -> Unit) {
+private fun AlarmReliabilityBanner(title: String, onOpen: () -> Unit) {
     ChunkyCard(
         containerColor = MaterialTheme.colorScheme.errorContainer,
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
@@ -4257,20 +4269,20 @@ private fun ExactAlarmBanner(onOpen: () -> Unit) {
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Alarm tepat waktu belum aktif",
+                    title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
-                    "Aktifkan “Alarms & reminders” agar pengingat tidak tertunda.",
+                    "Pengingat berisiko terlewat — periksa “Keandalan Alarm” di Pengaturan.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
             Spacer(Modifier.width(8.dp))
             SoftPill(
-                "Aktifkan",
+                "Periksa",
                 onClick = onOpen,
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
@@ -4321,6 +4333,113 @@ private fun NotificationPermissionBanner(onOpen: () -> Unit) {
 }
 
 @Composable
+private fun TasbihHomeCard() {
+    val context = LocalContext.current
+    ChunkyCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(Icons.Filled.TouchApp, size = 40.dp)
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Tasbih Digital",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "Penghitung dzikir dengan getar tiap ketukan — Subhanallah, Alhamdulillah, Allahu Akbar, dan lainnya. Hitungan tersimpan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = {
+            context.startActivity(Intent(context, TasbihActivity::class.java))
+        }) {
+            Text("Buka tasbih", fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+@Composable
+private fun ImamHomeCard() {
+    val context = LocalContext.current
+    ChunkyCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(Icons.Filled.Mosque, size = 40.dp)
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Layar Imam",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "Papan jadwal layar penuh untuk masjid/musala — shalat berikutnya besar, hitung mundur, layar tetap menyala.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = {
+            context.startActivity(Intent(context, ImamActivity::class.java))
+        }) {
+            Text("Buka layar imam", fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+@Composable
+private fun KhusyukHomeCard(store: SettingsStore, now: Long, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val until = store.khusyukActiveUntil()
+    val active = until > now
+    ChunkyCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(
+                Icons.Filled.SelfImprovement,
+                size = 40.dp,
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Mode Khusyuk",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    when {
+                        active -> "Aktif hingga ${Formatters.time(until, store.timeZone)} — " +
+                            "gangguan dibisukan, pengingat shalat wajib tetap berbunyi."
+                        store.khusyukEnabled -> "Otomatis ${store.khusyukMinutesBefore} mnt sebelum s.d. " +
+                            "${store.khusyukMinutesAfter} mnt sesudah shalat wajib."
+                        else -> "Senyapkan gangguan di sekitar waktu shalat agar lebih khusyuk."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            active -> TextButton(onClick = { KhusyukManager.endSession(context) }) {
+                Text("Akhiri sekarang", fontWeight = FontWeight.ExtraBold)
+            }
+            store.khusyukEnabled -> TextButton(onClick = { KhusyukManager.startManualSession(context) }) {
+                Text("Mulai sekarang", fontWeight = FontWeight.ExtraBold)
+            }
+            else -> TextButton(onClick = onOpenSettings) {
+                Text("Aktifkan di Pengaturan", fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReminderDialog(reminder: Reminder, tz: TimeZone, onDismiss: () -> Unit) {
     val icon = when (reminder.kind) {
         ReminderKind.WAJIB -> Icons.Filled.Mosque
@@ -4365,12 +4484,6 @@ private fun ReminderDialog(reminder: Reminder, tz: TimeZone, onDismiss: () -> Un
 
 private fun notificationsEnabled(context: android.content.Context): Boolean =
     NotificationManagerCompat.from(context).areNotificationsEnabled()
-
-private fun exactAlarmAllowed(context: android.content.Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-    val am = context.getSystemService(AlarmManager::class.java)
-    return am?.canScheduleExactAlarms() ?: true
-}
 
 private fun hasLocationPermission(context: android.content.Context): Boolean {
     return ContextCompat.checkSelfPermission(
