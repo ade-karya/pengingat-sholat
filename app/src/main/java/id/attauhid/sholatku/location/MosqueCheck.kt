@@ -427,7 +427,7 @@ object MosqueCheck {
             if (result.xpGained > 0) append(" \u2022 +${result.xpGained} XP")
             if (result.gemsGained > 0) append(" \u2022 +${result.gemsGained} permata")
         }
-        val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setContentTitle("Terdeteksi di masjid")
             .setContentText(body)

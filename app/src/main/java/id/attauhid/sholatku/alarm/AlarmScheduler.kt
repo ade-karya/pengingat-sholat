@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
+import id.attauhid.sholatku.data.ReminderKind
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
 
@@ -24,7 +25,30 @@ object AlarmScheduler {
      * audio diputar MediaPlayer dan channel ini senyap berisi notifikasinya.
      */
     const val CHANNEL_ID_ADHAN = "waktu_sholat_adhan"
+
+    /** Nama channel wajib lama (alias CHANNEL_ID) — dipertahankan untuk pemanggil canyon. */
+    const val CHANNEL_WAJIB = CHANNEL_ID
+
+    /** Channel sunnah/persiapan terpisah (v1.7 canyon): pengguna dapat mengatur bunyinya sendiri di Pengaturan sistem. */
+    const val CHANNEL_SUNNAH = "pengingat_sunnah"
+    const val CHANNEL_PRE = "persiapan_sholat"
+
+    /** Channel status deteksi masjid (hening) — dipakai MosqueCheck.notifyDetected. */
+    const val CHANNEL_STATUS = "status_masjid"
+
     const val ACTION_PRAYER = "id.attauhid.sholatku.PRAYER_TIME"
+
+    const val EXTRA_PRAYER_KIND = "prayerKind"
+    const val EXTRA_DAY_KEY = "dayKey"
+    const val EXTRA_REMINDER_KIND = "reminderKind"
+    const val EXTRA_IS_TEST = "isTest"
+    const val EXTRA_SNOOZE_COUNT = "snoozeCount"
+
+    fun channelIdFor(kind: ReminderKind): String = when (kind) {
+        ReminderKind.WAJIB -> CHANNEL_ID_ADHAN
+        ReminderKind.SUNNAH -> CHANNEL_SUNNAH
+        ReminderKind.PRE_WAJIB -> CHANNEL_PRE
+    }
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -57,6 +81,53 @@ object AlarmScheduler {
             }
             nm.createNotificationChannel(channel)
         }
+        ensureExtraChannels(context)
+    }
+
+    /** Buat channel sunnah/persiapan/status bila belum ada — tidak pernah menghapus channel yang ada. */
+    fun ensureExtraChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        fun create(id: String, name: String, importance: Int, sound: Uri?, vibrate: Boolean, desc: String) {
+            if (nm.getNotificationChannel(id) != null) return
+            val channel = NotificationChannel(id, name, importance).apply {
+                description = desc
+                enableVibration(vibrate)
+                if (sound != null) {
+                    setSound(
+                        sound,
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                } else {
+                    setSound(null, null)
+                }
+            }
+            nm.createNotificationChannel(channel)
+        }
+        val notifSound = android.media.RingtoneManager.getDefaultUri(
+            android.media.RingtoneManager.TYPE_NOTIFICATION
+        )
+        create(
+            CHANNEL_SUNNAH, "Pengingat Shalat Sunnah", NotificationManager.IMPORTANCE_HIGH,
+            notifSound, true, "Rawatib, Dhuha, Tahajjud, Witir, Tarawih",
+        )
+        create(
+            CHANNEL_PRE, "Persiapan Shalat", NotificationManager.IMPORTANCE_DEFAULT,
+            notifSound, true, "Pengingat beberapa menit sebelum masuk waktu wajib",
+        )
+        create(
+            CHANNEL_STATUS, "Status Masjid", NotificationManager.IMPORTANCE_DEFAULT,
+            null, false, "Kabar deteksi masjid (hening)",
+        )
+    }
+
+    /** Semua channel aplikasi: utama (dikelola toggle suara/getar), adzan, sunnah, persiapan, status. */
+    fun ensureChannels(context: Context) {
+        ensureChannel(context)
+        ensureAdhanChannel(context)
+        ensureExtraChannels(context)
     }
 
     /** URI suara channel adzan sesuai pengaturan: berkas kustom pengguna, atau rekaman bawaan aplikasi. */
@@ -102,7 +173,20 @@ object AlarmScheduler {
         }
     }
 
-    private fun pendingIntent(context: Context, reminderId: String, title: String, body: String, note: String, trigger: Long, requestCode: Int, kind: String = ""): PendingIntent {
+    private fun pendingIntent(
+        context: Context,
+        reminderId: String,
+        title: String,
+        body: String,
+        note: String,
+        trigger: Long,
+        requestCode: Int,
+        prayerKindName: String? = null,
+        dayKey: String = "",
+        reminderKindName: String = "",
+        isTest: Boolean = false,
+        snoozeCount: Int = 0,
+    ): PendingIntent {
         val intent = Intent(context, PrayerReceiver::class.java).apply {
             action = ACTION_PRAYER
             data = Uri.parse("sholatku://reminder/$requestCode")
@@ -111,11 +195,81 @@ object AlarmScheduler {
             putExtra("body", body)
             putExtra("note", note)
             putExtra("trigger", trigger)
-            putExtra("kind", kind)
+            // "kind" dibaca AdhanRules/KhusyukRules di receiver; EXTRA_* untuk
+            // pencatatan bukti (receiver lain & pemeriksaan) yang membutuhkannya.
+            putExtra("kind", reminderKindName)
+            putExtra(EXTRA_PRAYER_KIND, prayerKindName)
+            putExtra(EXTRA_DAY_KEY, dayKey)
+            putExtra(EXTRA_REMINDER_KIND, reminderKindName)
+            putExtra(EXTRA_IS_TEST, isTest)
+            putExtra(EXTRA_SNOOZE_COUNT, snoozeCount)
         }
         return PendingIntent.getBroadcast(
             context, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun setAlarm(context: Context, at: Long, pi: PendingIntent) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
+        try {
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } else {
+                setAlarmClock(am, context, at, pi)
+            }
+        } catch (_: SecurityException) {
+            setAlarmClock(am, context, at, pi)
+        }
+    }
+
+    private fun setAlarmClock(am: AlarmManager, context: Context, at: Long, pi: PendingIntent) {
+        val showIntent = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(at, showIntent), pi)
+    }
+
+    /** Jadwalkan satu pengingat sekali jalan (dipakai tes alarm & tunda notifikasi). */
+    fun scheduleOneOff(
+        context: Context,
+        reminderId: String,
+        title: String,
+        body: String,
+        note: String,
+        triggerMillis: Long,
+        reminderKind: ReminderKind = ReminderKind.PRE_WAJIB,
+        prayerKindName: String? = null,
+        dayKey: String = "",
+        isTest: Boolean = false,
+        snoozeCount: Int = 0,
+    ) {
+        ensureChannels(context)
+        val requestCode = kotlin.math.abs(
+            (reminderId + "|" + triggerMillis).hashCode().toLong(),
+        ).toInt() % 1_000_000_000
+        val pi = pendingIntent(
+            context, reminderId, title, body, note, triggerMillis, requestCode,
+            prayerKindName, dayKey, reminderKind.name, isTest, snoozeCount,
+        )
+        setAlarm(context, triggerMillis, pi)
+    }
+
+    /** Tes 10 detik dari Pusat Kesehatan Pengingat. */
+    fun scheduleTest(context: Context, delayMillis: Long = 10_000L) {
+        val at = System.currentTimeMillis() + delayMillis
+        scheduleOneOff(
+            context = context,
+            reminderId = "test_alarm",
+            title = "Tes pengingat shalat",
+            body = "Bila ini berbunyi, alarm aplikasi bekerja. Buka Pengaturan → Kesehatan Pengingat untuk diagnosis lengkap.",
+            note = "Tes ini tidak mencatat shalat apa pun.",
+            triggerMillis = at,
+            reminderKind = ReminderKind.PRE_WAJIB,
+            isTest = true,
         )
     }
 
@@ -126,8 +280,7 @@ object AlarmScheduler {
      * notifikasi berbunyi, dan setelah perangkat reboot.
      */
     fun scheduleAll(context: Context, store: SettingsStore, daysAhead: Int = 7) {
-        ensureChannel(context)
-        ensureAdhanChannel(context)
+        ensureChannels(context)
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
@@ -141,7 +294,10 @@ object AlarmScheduler {
             val day = ScheduleBuilder.addDaysMillis(baseDay, d, store.timeZone)
             val possible = ScheduleBuilder.buildForDay(store, day, forceIncludeAll = true)
             for (r in possible) {
-                val pi = pendingIntent(context, r.id, r.title, r.body, r.note, r.triggerMillis, r.requestCode, r.kind.name)
+                val pi = pendingIntent(
+                    context, r.id, r.title, r.body, r.note, r.triggerMillis, r.requestCode,
+                    r.prayerKind?.name, r.dayKey, r.kind.name, r.isTest,
+                )
                 am.cancel(pi)
                 pi.cancel()
                 val legacyPi = pendingIntent(
@@ -158,27 +314,11 @@ object AlarmScheduler {
             val reminders = ScheduleBuilder.buildForDay(store, day)
             for (r in reminders) {
                 if (r.triggerMillis <= now + 5000L) continue
-                val pi = pendingIntent(context, r.id, r.title, r.body, r.note, r.triggerMillis, r.requestCode, r.kind.name)
-                try {
-                    if (canExact) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.triggerMillis, pi)
-                    } else {
-                        val showIntent = PendingIntent.getActivity(
-                            context, 0,
-                            Intent(context, MainActivity::class.java),
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        )
-                        am.setAlarmClock(AlarmManager.AlarmClockInfo(r.triggerMillis, showIntent), pi)
-                    }
-                } catch (_: SecurityException) {
-                    // Fallback: alarm clock (tetap tepat waktu, tampil sebagai alarm sistem)
-                    val showIntent = PendingIntent.getActivity(
-                        context, 0,
-                        Intent(context, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    am.setAlarmClock(AlarmManager.AlarmClockInfo(r.triggerMillis, showIntent), pi)
-                }
+                val pi = pendingIntent(
+                    context, r.id, r.title, r.body, r.note, r.triggerMillis, r.requestCode,
+                    r.prayerKind?.name, r.dayKey, r.kind.name, r.isTest,
+                )
+                setAlarm(context, r.triggerMillis, pi)
             }
         }
 
@@ -225,7 +365,7 @@ object AlarmScheduler {
             "Tes Pengingat Sholat",
             "Alarm tes berbunyi — jalur alarm tepat waktu bekerja.",
             "Ini hanya tes dari Pusat Keandalan Alarm, bukan pengingat shalat.",
-            at, TEST_REQUEST_CODE, "SUNNAH",
+            at, TEST_REQUEST_CODE, null, "", "SUNNAH", true,
         )
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
         try {

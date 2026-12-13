@@ -37,27 +37,39 @@ object IslamicCalendar {
     private val LEAP_YEARS_IN_CYCLE = setOf(2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29)
     private const val EPOCH_JDN = 1948440L // 1 Muharram 1 H
 
-    fun fromGregorian(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): HijriDate {
+    /**
+     * [correctionDays] menggeser hasil tabular sebesar ± hari (dijepit −2..+2)
+     * agar pengguna dapat menyesuaikan dengan penetapan resmi setempat
+     * (mis. sidang isbat). Bawaan 0 = tanpa koreksi.
+     */
+    fun fromGregorian(
+        millis: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+        correctionDays: Int = 0,
+    ): HijriDate {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = millis }
         val jdn = gregorianToJdn(
             cal.get(Calendar.YEAR),
             cal.get(Calendar.MONTH) + 1,
             cal.get(Calendar.DAY_OF_MONTH)
         )
-        return fromJdn(jdn)
+        return fromJdn(jdn + correctionDays.coerceIn(-2, 2))
     }
 
-    fun fromGregorian(cal: Calendar): HijriDate {
+    fun fromGregorian(cal: Calendar, correctionDays: Int = 0): HijriDate {
         val jdn = gregorianToJdn(
             cal.get(Calendar.YEAR),
             cal.get(Calendar.MONTH) + 1,
             cal.get(Calendar.DAY_OF_MONTH)
         )
-        return fromJdn(jdn)
+        return fromJdn(jdn + correctionDays.coerceIn(-2, 2))
     }
 
-    fun isRamadan(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): Boolean =
-        fromGregorian(millis, timeZone).month == 9
+    fun isRamadan(
+        millis: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+        correctionDays: Int = 0,
+    ): Boolean = fromGregorian(millis, timeZone, correctionDays).month == 9
 
     /**
      * Tanggal Islam yang berlaku pada momen [millis], dengan batas Maghrib
@@ -65,13 +77,18 @@ object IslamicCalendar {
      * dengan tanggal Masehi; mulai Maghrib sudah masuk tanggal Islam berikutnya
      * dan tetap sama sampai Maghrib berikutnya — tidak berubah tengah malam.
      */
-    fun islamicDateAt(millis: Long, timeZone: TimeZone, maghribMillis: Long): HijriDate {
-        if (millis < maghribMillis) return fromGregorian(millis, timeZone)
+    fun islamicDateAt(
+        millis: Long,
+        timeZone: TimeZone,
+        maghribMillis: Long,
+        correctionDays: Int = 0,
+    ): HijriDate {
+        if (millis < maghribMillis) return fromGregorian(millis, timeZone, correctionDays)
         val cal = Calendar.getInstance(timeZone).apply {
             timeInMillis = millis
             add(Calendar.DAY_OF_MONTH, 1)
         }
-        return fromGregorian(cal)
+        return fromGregorian(cal, correctionDays)
     }
 
     /**
@@ -79,17 +96,66 @@ object IslamicCalendar {
      * (malam itu). Dipakai untuk hal-hal yang berlaku pada malam hari,
      * misalnya Tarawih setelah Isya dan interval Isya pada malam Ramadhan.
      */
-    fun islamicDateOnNightOf(gregorianDayMillis: Long, timeZone: TimeZone): HijriDate {
+    fun islamicDateOnNightOf(
+        gregorianDayMillis: Long,
+        timeZone: TimeZone,
+        correctionDays: Int = 0,
+    ): HijriDate {
         val cal = Calendar.getInstance(timeZone).apply {
             timeInMillis = gregorianDayMillis
             add(Calendar.DAY_OF_MONTH, 1)
         }
-        return fromGregorian(cal)
+        return fromGregorian(cal, correctionDays)
     }
 
     /** Apakah malam tanggal Masehi tersebut adalah malam bulan Ramadhan? */
-    fun isRamadanOnNightOf(gregorianDayMillis: Long, timeZone: TimeZone): Boolean =
-        islamicDateOnNightOf(gregorianDayMillis, timeZone).month == 9
+    fun isRamadanOnNightOf(
+        gregorianDayMillis: Long,
+        timeZone: TimeZone,
+        correctionDays: Int = 0,
+    ): Boolean = islamicDateOnNightOf(gregorianDayMillis, timeZone, correctionDays).month == 9
+
+    private fun dayStartOf(millis: Long, timeZone: TimeZone): Long =
+        Calendar.getInstance(timeZone).apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    /**
+     * Awal Ramadhan tabular berikutnya (tengah malam lokal tanggal 1 Ramadhan),
+     * termasuk hari ini bila hari ini memang 1 Ramadhan. Null bila tak ditemukan
+     * dalam [maxDays] hari (seharusnya tak pernah: siklus 354 hari).
+     */
+    fun nextRamadanStartMillis(
+        fromMillis: Long,
+        timeZone: TimeZone,
+        correctionDays: Int = 0,
+        maxDays: Int = 400,
+    ): Long? {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = dayStartOf(fromMillis, timeZone) }
+        repeat(maxDays) {
+            val hijri = fromGregorian(cal.timeInMillis, timeZone, correctionDays)
+            if (hijri.month == 9 && hijri.day == 1) return cal.timeInMillis
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return null
+    }
+
+    /** Awal Ramadhan yang sedang berjalan (bila [millis] di bulan Ramadhan), selain itu null. */
+    fun ramadanStartOnOrBefore(
+        millis: Long,
+        timeZone: TimeZone,
+        correctionDays: Int = 0,
+    ): Long? {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = dayStartOf(millis, timeZone) }
+        repeat(31) {
+            val hijri = fromGregorian(cal.timeInMillis, timeZone, correctionDays)
+            if (hijri.month == 9 && hijri.day == 1) return cal.timeInMillis
+            cal.add(Calendar.DAY_OF_MONTH, -1)
+        }
+        return null
+    }
 
     /** Julian Day Number untuk tanggal Gregorian (Fliegel-Van Flandern). */
     internal fun gregorianToJdn(year: Int, month: Int, day: Int): Long {

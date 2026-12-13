@@ -9,6 +9,8 @@ import android.content.Intent
 import android.widget.RemoteViews
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
+import android.os.SystemClock
+import id.attauhid.sholatku.data.IslamicCalendar
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
@@ -66,6 +68,9 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val store = SettingsStore(context)
             val now = System.currentTimeMillis()
+            val today = store.prayerTimesFor(
+                id.attauhid.sholatku.data.ScheduleBuilder.dayStartMillis(now, store)
+            )
             val nextP = nextPrayer(store, now)
             val next = nextP.kind to nextP.atMillis
             val label = nextP.label
@@ -77,6 +82,34 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_next_name, label)
                 setTextViewText(R.id.widget_next_time, "${timeFmt.format(next.second)} • ${dateFmt.format(next.second)}")
                 setTextViewText(R.id.widget_countdown, countdown)
+                setTextViewText(
+                    R.id.widget_hijri,
+                    IslamicCalendar.islamicDateAt(
+                        now, store.timeZone, today.maghrib, store.hijriCorrectionDays,
+                    ).toString(),
+                )
+                // Kronometer menghitung naik dari waktu berjalan; basis digeser
+                // sebesar sisa waktu agar tampilannya adalah sisa menuju shalat.
+                val remaining = (next.second - now).coerceAtLeast(0L)
+                setChronometer(
+                    R.id.widget_chrono,
+                    SystemClock.elapsedRealtime() - remaining,
+                    null,
+                    true,
+                )
+                val dayTimes = listOf(
+                    PrayerKind.FAJR to (R.id.widget_t_fajr to today.fajr),
+                    PrayerKind.DHUHR to (R.id.widget_t_dhuhr to today.dhuhr),
+                    PrayerKind.ASR to (R.id.widget_t_asr to today.asr),
+                    PrayerKind.MAGHRIB to (R.id.widget_t_maghrib to today.maghrib),
+                    PrayerKind.ISHA to (R.id.widget_t_isha to today.isha),
+                )
+                for ((kind, entry) in dayTimes) {
+                    val (viewId, at) = entry
+                    setTextViewText(viewId, timeFmt.format(at))
+                    val isNext = kind == next.first && at == next.second
+                    setInt(viewId, "setTextColor", if (isNext) 0xFFFFD166.toInt() else 0xFFE8F5EE.toInt())
+                }
                 val open = PendingIntent.getActivity(
                     context, widgetId,
                     Intent(context, MainActivity::class.java),

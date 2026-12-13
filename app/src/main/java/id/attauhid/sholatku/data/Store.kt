@@ -235,6 +235,249 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    // ---------------------------------------------------------- v1.5: adzan & audio
+    /** Mode bunyi panjang adzan: mati / hanya Subuh / semua wajib. */
+    var adzanMode by mutableStateOf(
+        runCatching {
+            AdzanMode.valueOf(prefs.getString("adzanMode", AdzanMode.ALL_WAJIB.name)!!)
+        }.getOrDefault(AdzanMode.ALL_WAJIB)
+    )
+        private set
+
+    /** URI berkas audio adzan pilihan pengguna (SAF, izin persist). Null = bunyi alarm perangkat. */
+    var adzanAudioUri by mutableStateOf(prefs.getString("adzanAudioUri", null))
+        private set
+
+    // ---------------------------------------------------------- v1.5: offset & iqamah
+    private val offsetState = mutableStateMapOfPrayerInts("offset_") { 0 }
+    private val iqamahState = mutableStateMapOfPrayerInts("iqamah_") { IqamahTiming.defaultFor(it) }
+
+    fun prayerOffsetMinutes(kind: PrayerKind): Int = offsetState[kind] ?: 0
+    fun iqamahMinutes(kind: PrayerKind): Int = iqamahState[kind] ?: IqamahTiming.defaultFor(kind)
+    fun prayerOffsets(): Map<PrayerKind, Int> = PrayerKind.entries.associateWith { prayerOffsetMinutes(it) }
+
+    // ---------------------------------------------------------- v1.5: kalender & tampilan
+    /** Koreksi tanggal Hijriah tabular ±2 hari mengikuti penetapan setempat. */
+    var hijriCorrectionDays by mutableIntStateOf(prefs.getInt("hijriCorrection", 0).coerceIn(-2, 2))
+        private set
+
+    /** Mode tenang: sembunyikan unsur gamifikasi (misi XP, peti, peta akhirat) dari Beranda. */
+    var focusMode by mutableStateOf(prefs.getBoolean("focusMode", false))
+        private set
+
+    /** Kurangi animasi (confetti & permata terbang dimatikan). */
+    var reduceMotion by mutableStateOf(prefs.getBoolean("reduceMotion", false))
+        private set
+
+    // ---------------------------------------------------------- v1.7: aksesibilitas & tempat
+    /** Kontras tinggi: skema warna hitam-putih pekat (lihat Theme). */
+    var highContrastEnabled by mutableStateOf(prefs.getBoolean("highContrast", false))
+        private set
+
+    /** Skala teks global (85–140%; 100 = bawaan). Diterapkan via LocalDensity di MainActivity. */
+    var textScalePercent by mutableIntStateOf(prefs.getInt("textScale", 100).coerceIn(85, 140))
+        private set
+
+    /** Nama tempat tersimpan yang sedang dipakai (kosong bila GPS/kota manual). */
+    var activePlaceName by mutableStateOf(prefs.getString("activePlace", "") ?: "")
+        private set
+
+    fun clearActivePlace() {
+        activePlaceName = ""
+        prefs.edit().remove("activePlace").apply()
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        highContrastEnabled = enabled
+        prefs.edit().putBoolean("highContrast", enabled).apply()
+    }
+
+    fun updateTextScalePercent(percent: Int) {
+        val v = percent.coerceIn(85, 140)
+        textScalePercent = v
+        prefs.edit().putInt("textScale", v).apply()
+    }
+
+    /**
+     * Pakai tempat tersimpan sebagai lokasi tetap (manual): koordinat & detail
+     * wilayahnya menggantikan lokasi aktif, GPS otomatis dimatikan seperti
+     * memilih kota manual.
+     */
+    fun applySavedPlace(place: SavedPlace) {
+        val label = place.city.ifBlank { place.province }.ifBlank { place.name }
+        cityName = label
+        latitude = place.latitude; longitude = place.longitude
+        timeZoneId = place.timeZoneId
+        isGps = false; autoLocation = false
+        activePlaceName = place.name
+        val details = place.details(resolvedAt = System.currentTimeMillis())
+        applyDetailsToState(details)
+        prefs.edit()
+            .putString("city", label)
+            .putFloat("lat", place.latitude.toFloat())
+            .putFloat("lng", place.longitude.toFloat())
+            .putString("tz", place.timeZoneId)
+            .putBoolean("gps", false)
+            .putBoolean("autoLocation", false)
+            .putString("activePlace", place.name)
+            .putDetails(details)
+            .apply()
+    }
+
+    // ---------------------------------------------------------- v1.6: lintang tinggi & Ramadhan
+    var highLatitudeRule by mutableStateOf(
+        runCatching {
+            HighLatitudeRule.valueOf(prefs.getString("highLatRule", HighLatitudeRule.ANGLE_BASED.name)!!)
+        }.getOrDefault(HighLatitudeRule.ANGLE_BASED)
+    )
+        private set
+
+    var imsakRamadanReminderEnabled by mutableStateOf(prefs.getBoolean("ramadanImsakReminder", true))
+        private set
+    var iftarRamadanReminderEnabled by mutableStateOf(prefs.getBoolean("ramadanIftarReminder", false))
+        private set
+    var laylatulQadrReminderEnabled by mutableStateOf(prefs.getBoolean("laylatulQadrReminder", true))
+        private set
+    var fastingDayReminderEnabled by mutableStateOf(prefs.getBoolean("fastingDayReminder", false))
+        private set
+
+    /** Jangkar puasa Daud (awal tengah malam hari puasa pertama); 0 = tidak aktif. */
+    var daudAnchorAt by mutableLongStateOf(prefs.getLong("daudAnchorAt", 0L))
+        private set
+
+    /** Target tadarus saat Ramadhan (halaman per hari, 1–40). */
+    var tadarusGoalPages by mutableIntStateOf(prefs.getInt("tadarusGoal", 10).coerceIn(1, 40))
+        private set
+
+    fun updateHighLatitudeRule(rule: HighLatitudeRule) {
+        highLatitudeRule = rule
+        prefs.edit().putString("highLatRule", rule.name).apply()
+    }
+
+    fun setImsakRamadanReminder(enabled: Boolean) {
+        imsakRamadanReminderEnabled = enabled
+        prefs.edit().putBoolean("ramadanImsakReminder", enabled).apply()
+    }
+
+    fun setIftarRamadanReminder(enabled: Boolean) {
+        iftarRamadanReminderEnabled = enabled
+        prefs.edit().putBoolean("ramadanIftarReminder", enabled).apply()
+    }
+
+    fun setLaylatulQadrReminder(enabled: Boolean) {
+        laylatulQadrReminderEnabled = enabled
+        prefs.edit().putBoolean("laylatulQadrReminder", enabled).apply()
+    }
+
+    fun setFastingDayReminder(enabled: Boolean) {
+        fastingDayReminderEnabled = enabled
+        prefs.edit().putBoolean("fastingDayReminder", enabled).apply()
+    }
+
+    fun updateDaudAnchorAt(millis: Long) {
+        daudAnchorAt = millis
+        prefs.edit().apply {
+            if (millis <= 0L) remove("daudAnchorAt") else putLong("daudAnchorAt", millis)
+        }.apply()
+    }
+
+    fun updateTadarusGoalPages(pages: Int) {
+        val v = pages.coerceIn(1, 40)
+        tadarusGoalPages = v
+        prefs.edit().putInt("tadarusGoal", v).apply()
+    }
+
+    // ---------------------------------------------------------- v1.6: onboarding
+    /**
+     * Pemasangan lama (sudah punya kota tersimpan) langsung dianggap selesai;
+     * pemasangan baru melewati onboarding singkat di awal.
+     */
+    var onboardingDone by mutableStateOf(
+        prefs.getBoolean("onboardingDone", prefs.contains("city"))
+    )
+        private set
+
+    fun completeOnboarding() {
+        onboardingDone = true
+        prefs.edit().putBoolean("onboardingDone", true).apply()
+    }
+
+    // ---------------------------------------------------------- v1.5: kesehatan pengingat
+    /** Waktu alarm terakhir yang benar-benar berbunyi (untuk diagnosis di Pengaturan). */
+    var lastAlarmAt by mutableLongStateOf(prefs.getLong("lastAlarmAt", 0L))
+        private set
+    var lastAlarmLabel by mutableStateOf(prefs.getString("lastAlarmLabel", "") ?: "")
+        private set
+
+    fun recordAlarmFired(label: String, at: Long = System.currentTimeMillis()) {
+        lastAlarmAt = at
+        lastAlarmLabel = label
+        prefs.edit().putLong("lastAlarmAt", at).putString("lastAlarmLabel", label).apply()
+    }
+
+    fun updateAdzanMode(mode: AdzanMode) {
+        adzanMode = mode
+        prefs.edit().putString("adzanMode", mode.name).apply()
+    }
+
+    fun updateAdzanAudioUri(uri: String?) {
+        adzanAudioUri = uri
+        prefs.edit().apply {
+            if (uri == null) remove("adzanAudioUri") else putString("adzanAudioUri", uri)
+        }.apply()
+    }
+
+    fun setPrayerOffset(kind: PrayerKind, minutes: Int) {
+        val v = minutes.coerceIn(-15, 15)
+        offsetState[kind] = v
+        prefs.edit().putInt("offset_${kind.name}", v).apply()
+    }
+
+    fun setIqamahMinutes(kind: PrayerKind, minutes: Int) {
+        val v = minutes.coerceIn(0, 60)
+        iqamahState[kind] = v
+        prefs.edit().putInt("iqamah_${kind.name}", v).apply()
+    }
+
+    fun updateHijriCorrectionDays(days: Int) {
+        val v = days.coerceIn(-2, 2)
+        hijriCorrectionDays = v
+        prefs.edit().putInt("hijriCorrection", v).apply()
+    }
+
+    fun updateFocusMode(enabled: Boolean) {
+        focusMode = enabled
+        prefs.edit().putBoolean("focusMode", enabled).apply()
+    }
+
+    fun updateReduceMotion(enabled: Boolean) {
+        reduceMotion = enabled
+        prefs.edit().putBoolean("reduceMotion", enabled).apply()
+    }
+
+    /**
+     * Samakan zona waktu tersimpan dengan zona perangkat (dipakai receiver
+     * TIMEZONE_CHANGED saat lokasi GPS/otomatis). Mengembalikan true bila berubah.
+     */
+    fun updateTimeZoneFromDevice(): Boolean {
+        val deviceTz = TimeZone.getDefault().id
+        if (deviceTz == timeZoneId) return false
+        timeZoneId = deviceTz
+        prefs.edit().putString("tz", deviceTz).apply()
+        return true
+    }
+
+    private fun mutableStateMapOfPrayerInts(
+        prefix: String,
+        defaultFor: (PrayerKind) -> Int,
+    ): MutableMap<PrayerKind, Int> {
+        val map = mutableMapOf<PrayerKind, Int>()
+        for (k in PrayerKind.entries) {
+            map[k] = if (prefs.contains(prefix + k.name)) prefs.getInt(prefix + k.name, defaultFor(k))
+            else defaultFor(k)
+        }
+        return androidx.compose.runtime.mutableStateMapOf<PrayerKind, Int>().also { it.putAll(map) }
+    }
     // Toggle per shalat wajib (key = PrayerKind.name)
     private val wajibState = mutableStateMapOfKinds(PrayerKind.entries.filter { it != PrayerKind.SUNRISE && it != PrayerKind.IMSAK })
     private val sunnahState = mutableStateMapOfSunnah()
@@ -259,6 +502,8 @@ class SettingsStore(context: Context) {
     fun setCity(city: City) {
         cityName = city.name; latitude = city.latitude; longitude = city.longitude
         timeZoneId = city.timeZoneId; isGps = false; autoLocation = false
+        activePlaceName = ""
+        prefs.edit().remove("activePlace").apply()
         val details = LocationDetails.forCity(city)
         applyDetailsToState(details)
         prefs.edit()
@@ -284,6 +529,8 @@ class SettingsStore(context: Context) {
         details: LocationDetails? = null,
     ) {
         latitude = lat; longitude = lng; timeZoneId = tz.id; isGps = true; autoLocation = true
+        activePlaceName = ""
+        prefs.edit().remove("activePlace").apply()
         val resolved = details?.takeIf { it.hasArea }
         if (resolved != null) {
             cityName = resolved.city.ifBlank { resolved.province }
@@ -557,5 +804,10 @@ class SettingsStore(context: Context) {
     }
 }
 
-fun SettingsStore.prayerTimesFor(dateMillis: Long): PrayerTimes =
-    PrayerCalculator.compute(dateMillis, latitude, longitude, timeZone, method, madhab, ikhtiyatMinutes)
+fun SettingsStore.prayerTimesFor(dateMillis: Long): PrayerTimes {
+    val base = PrayerCalculator.compute(
+        dateMillis, latitude, longitude, timeZone, method, madhab, ikhtiyatMinutes,
+        hijriCorrectionDays, highLatitudeRule,
+    )
+    return PrayerCalculator.applyOffsets(base, prayerOffsets())
+}

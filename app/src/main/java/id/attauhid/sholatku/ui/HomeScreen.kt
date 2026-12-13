@@ -47,7 +47,9 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -103,6 +105,8 @@ import id.attauhid.sholatku.data.AmalanRules
 import id.attauhid.sholatku.data.DayProgress
 import id.attauhid.sholatku.data.EntryEvidence
 import id.attauhid.sholatku.data.IntegrityLevel
+import id.attauhid.sholatku.data.IqamahTiming
+import id.attauhid.sholatku.data.IslamicCalendar
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressStore
@@ -178,7 +182,16 @@ fun HomeScreen(
         store.cityName, store.countryCode, store.province, store.method, store.madhab,
         store.ikhtiyatMinutes, store.preReminderMinutes, store.latitude, store.longitude,
         store.tahajjudOffsetMinutes, store.autoLocation.toString(),
-    ) + PrayerKind.entries.map { store.isWajibEnabled(it).toString() } +
+        store.hijriCorrectionDays.toString(), store.adzanMode.name,
+        store.highLatitudeRule.name, store.tadarusGoalPages.toString(),
+        store.daudAnchorAt.toString(),
+        store.imsakRamadanReminderEnabled.toString(),
+        store.iftarRamadanReminderEnabled.toString(),
+        store.laylatulQadrReminderEnabled.toString(),
+        store.fastingDayReminderEnabled.toString(),
+    ) + PrayerKind.entries.map {
+        "${store.isWajibEnabled(it)}|${store.prayerOffsetMinutes(it)}|${store.iqamahMinutes(it)}"
+    } +
         SunnahInfo.allScheduled.map { store.isSunnahEnabled(it.id).toString() }).joinToString()
 
     val tz = store.timeZone
@@ -198,7 +211,9 @@ fun HomeScreen(
     val nextSunnah = allTodayTomorrow.firstOrNull { it.kind == ReminderKind.SUNNAH && it.triggerMillis > now }
     // Tanggal Hijriah berganti saat Maghrib (bukan tengah malam): sesudah
     // Maghrib hari ini label sudah memakai tanggal Islam berikutnya.
-    val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(now, tz, times.maghrib)
+    val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(
+        now, tz, times.maghrib, store.hijriCorrectionDays,
+    )
     val isFriday = Calendar.getInstance(tz).apply { timeInMillis = dayStart }
         .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     val notificationsEnabled = notificationsEnabled(context)
@@ -214,7 +229,9 @@ fun HomeScreen(
     val mosqueNames = ProgressStore.WAJIB.associateWith { progress.mosqueNameFor(dayKey, it) }
     val xpByKind = ProgressStore.WAJIB.associateWith { progress.xpFor(dayKey, it) }
     val evidenceByKind = ProgressStore.WAJIB.associateWith { progress.evidenceFor(dayKey, it) }
-    val amalanToday = remember(dayStart, tz) { AmalanInfo.visibleForDay(dayStart, tz) }
+    val amalanToday = remember(dayStart, tz, store.hijriCorrectionDays) {
+        AmalanInfo.visibleForDay(dayStart, tz, store.hijriCorrectionDays)
+    }
     val todayXp = progress.todayXp(dayKey)
     val questAmalanId = ProgressRules.dailyQuestAmalanId(dayKey, amalanToday.map { it.id })
     val questAmalan = amalanToday.firstOrNull { it.id == questAmalanId }
@@ -245,6 +262,7 @@ fun HomeScreen(
 
     var selected by remember { mutableStateOf<Reminder?>(null) }
     var showAllSchedule by rememberSaveable { mutableStateOf(false) }
+    var showMonthlySchedule by rememberSaveable { mutableStateOf(false) }
     var showStreakInfo by remember { mutableStateOf(false) }
     var showAkhirat by rememberSaveable { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
@@ -271,6 +289,42 @@ fun HomeScreen(
         ((now - previousWajib).toFloat() / (nextAt - previousWajib)).coerceIn(0f, 1f)
     } else 0f
 
+    // Qadha (v1.5): shalat hari ini yang sudah masuk waktu tapi belum dicatat,
+    // plus semua shalat terlewat yang belum di-qadha dari hari-hari sebelumnya.
+    val todayMissable = todayWajib.filter { (kind, at) ->
+        at <= now && !progress.isDone(dayKey, kind) && !progress.isMissed(dayKey, kind)
+    }
+    val pendingQadha = progress.pendingQadhaEntries()
+    val nextIqamahAt = nextWajib?.prayerKind?.let { kind ->
+        IqamahTiming.nextIqamah(nextWajib.triggerMillis, store.iqamahMinutes(kind), now)
+    }
+
+    // Ramadhan (v1.6): tampil selama Ramadhan, hari Idul Fitri, dan sepekan sebelumnya.
+    val hijriToday = IslamicCalendar.fromGregorian(dayStart, tz, store.hijriCorrectionDays)
+    val inRamadan = hijriToday.month == 9
+    val isEidFitr = hijriToday.month == 10 && hijriToday.day == 1
+    val nextRamadanStart = remember(dayStart, tz, store.hijriCorrectionDays) {
+        if (inRamadan) null
+        else IslamicCalendar.nextRamadanStartMillis(dayStart, tz, store.hijriCorrectionDays)
+    }
+    val daysToRamadan: Int? = nextRamadanStart?.let { start ->
+        (epochDayOf(start, tz) - epochDayOf(dayStart, tz)).toInt()
+    }
+    val showRamadanCard = inRamadan || isEidFitr || (daysToRamadan != null && daysToRamadan in 1..7)
+    val ramadanStartMillis = remember(dayStart, tz, store.hijriCorrectionDays) {
+        if (inRamadan) IslamicCalendar.ramadanStartOnOrBefore(dayStart, tz, store.hijriCorrectionDays)
+        else null
+    }
+    val ramadanTotalPages = ramadanStartMillis?.let { start ->
+        progress.tadarusPagesInRange(ProgressStore.dayKey(start, tz), dayKey)
+    } ?: 0
+    val todayTadarusPages = progress.tadarusPages(dayKey)
+    val hijriTonight = IslamicCalendar.islamicDateOnNightOf(
+        dayStart, tz, store.hijriCorrectionDays,
+    )
+    val isLaylatulNight = hijriTonight.month == 9 && hijriTonight.day >= 21 && hijriTonight.day % 2 == 1
+    val inLastTenNights = hijriTonight.month == 9 && hijriTonight.day >= 21
+
     fun togglePrayer(kind: PrayerKind, at: Long) {
         if (now < at) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -296,7 +350,7 @@ fun HomeScreen(
             val gemsGained = if (clockSuspect) 0 else progress.syncGemsFromXp(
                 dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
             )
-            if (gemsGained > 0) {
+            if (gemsGained > 0 && !store.reduceMotion) {
                 flyAmount = gemsGained
                 flySeed++
             }
@@ -509,7 +563,65 @@ fun HomeScreen(
                     progress = progressFraction,
                     previousWajibMillis = previousWajib,
                     tz = tz,
+                    iqamahMillis = nextIqamahAt,
                 )
+            }
+
+            if (showRamadanCard) {
+                item {
+                    RamadanCard(
+                        inRamadan = inRamadan,
+                        isEidFitr = isEidFitr,
+                        daysToRamadan = daysToRamadan,
+                        hijriToday = hijriToday,
+                        imsakMillis = times.imsak,
+                        maghribMillis = times.maghrib,
+                        now = now,
+                        inLastTenNights = inLastTenNights,
+                        isLaylatulNight = isLaylatulNight,
+                        todayPages = todayTadarusPages,
+                        ramadanTotalPages = ramadanTotalPages,
+                        goalPages = store.tadarusGoalPages,
+                        tz = tz,
+                        onAddPages = { delta -> progress.addTadarusPages(dayKey, delta) },
+                    )
+                }
+            }
+
+            if (isFriday) {
+                item {
+                    FridayCard(
+                        dhuhrMillis = times.dhuhr,
+                        now = now,
+                        tz = tz,
+                        kahfDone = progress.isAmalanDone(dayKey, "jumat_kahf"),
+                        awalDone = progress.isAmalanDone(dayKey, "jumat_awal"),
+                        shalawatDone = progress.isAmalanDone(dayKey, "shalawat"),
+                        sedekahDone = progress.isAmalanDone(dayKey, "sedekah"),
+                        onToggleKahf = {
+                            if (progress.isAmalanDone(dayKey, "jumat_kahf")) {
+                                progress.undoAmalanDone(dayKey, "jumat_kahf")
+                            } else {
+                                progress.markAmalanDone(dayKey, "jumat_kahf")
+                                feedback = Feedback("Alhamdulillah, membaca Al-Kahf dicatat.")
+                            }
+                        },
+                        onToggleAwal = {
+                            if (progress.isAmalanDone(dayKey, "jumat_awal")) {
+                                progress.undoAmalanDone(dayKey, "jumat_awal")
+                            } else {
+                                progress.markAmalanDone(dayKey, "jumat_awal")
+                                feedback = Feedback("Datang awal untuk Jumat dicatat.")
+                            }
+                        },
+                        onToggleShalawat = {
+                            AmalanInfo.byId("shalawat")?.let { toggleAmalan(it) }
+                        },
+                        onToggleSedekah = {
+                            AmalanInfo.byId("sedekah")?.let { toggleAmalan(it) }
+                        },
+                    )
+                }
             }
 
             val criticalIssues = AlarmHealth.issues(AlarmHealth.read(context, store))
@@ -585,7 +697,7 @@ fun HomeScreen(
                         nextWajib = nextWajib,
                         onToggle = { kind, at -> togglePrayer(kind, at) },
                     )
-                    if (celebrateKey > 0) {
+                    if (celebrateKey > 0 && !store.reduceMotion) {
                         ConfettiBurst(
                             trigger = celebrateKey,
                             modifier = Modifier.matchParentSize(),
@@ -594,16 +706,46 @@ fun HomeScreen(
                 }
             }
 
-            item {
-                DailyQuestCard(
-                    todayXp = todayXp,
-                    fardhuCount = completedCount,
-                    questAmalanTitle = questAmalan?.title,
-                    questAmalanDone = questAmalanDone,
-                    chestClaimed = progress.chestClaimed(dayKey),
-                    isFriday = isFriday,
-                    onClaimChest = { claimChest() },
-                )
+            if (todayMissable.isNotEmpty() || pendingQadha.isNotEmpty()) {
+                item {
+                    QadhaCard(
+                        todayMissable = todayMissable,
+                        pending = pendingQadha,
+                        isFriday = isFriday,
+                        tz = tz,
+                        onMarkDone = { kind, at -> togglePrayer(kind, at) },
+                        onMarkMissed = { kind ->
+                            progress.markMissed(dayKey, kind)
+                            feedback = Feedback(
+                                "${labelFor(kind, isFriday)} ditandai terlewat — qadha kapan sempat, tanpa XP.",
+                                positive = false,
+                            )
+                        },
+                        onQadhaDone = { missedDay, kind ->
+                            if (progress.markQadhaDone(missedDay, kind)) {
+                                feedback = Feedback("Qadha ${kind.label} ($missedDay) dicatat. Semoga diterima.")
+                            }
+                        },
+                        onUndoMissed = { missedDay, kind ->
+                            progress.undoMissed(missedDay, kind)
+                            feedback = Feedback("Tanda terlewat ${kind.label} dibatalkan.", positive = false)
+                        },
+                    )
+                }
+            }
+
+            if (!store.focusMode) {
+                item {
+                    DailyQuestCard(
+                        todayXp = todayXp,
+                        fardhuCount = completedCount,
+                        questAmalanTitle = questAmalan?.title,
+                        questAmalanDone = questAmalanDone,
+                        chestClaimed = progress.chestClaimed(dayKey),
+                        isFriday = isFriday,
+                        onClaimChest = { claimChest() },
+                    )
+                }
             }
 
             item {
@@ -734,8 +876,10 @@ fun HomeScreen(
                 )
             }
 
-            item {
-                AkhiratCard(onOpen = { showAkhirat = true })
+            if (!store.focusMode) {
+                item {
+                    AkhiratCard(onOpen = { showAkhirat = true })
+                }
             }
 
             item {
@@ -756,6 +900,9 @@ fun HomeScreen(
                     onToggleExpand = { showAllSchedule = !showAllSchedule },
                     onReminderClick = { selected = it },
                     tz = tz,
+                    imsakMillis = times.imsak,
+                    syuruqMillis = times.sunrise,
+                    onOpenMonthly = { showMonthlySchedule = true },
                 )
             }
 
@@ -799,7 +946,9 @@ fun HomeScreen(
                 }
             }
         }
-        FlyGain(seed = flySeed, amount = flyAmount)
+        if (!store.reduceMotion) {
+            FlyGain(seed = flySeed, amount = flyAmount)
+        }
     }
 
     if (showStreakInfo) {
@@ -924,6 +1073,17 @@ fun HomeScreen(
 
     if (showAkhirat) {
         AkhiratDialog(onDismiss = { showAkhirat = false })
+    }
+
+    if (showMonthlySchedule) {
+        MonthlyScheduleDialog(
+            store = store,
+            initialMonth = Calendar.getInstance(tz).run {
+                timeInMillis = dayStart
+                java.time.YearMonth.of(get(Calendar.YEAR), get(Calendar.MONTH) + 1)
+            },
+            onDismiss = { showMonthlySchedule = false },
+        )
     }
 
     selected?.let { reminder ->
@@ -1662,6 +1822,7 @@ private fun NextPrayerHero(
     progress: Float,
     previousWajibMillis: Long,
     tz: TimeZone,
+    iqamahMillis: Long? = null,
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
@@ -1767,6 +1928,15 @@ private fun NextPrayerHero(
                             "Persiapan ${Formatters.time(nextAny.triggerMillis, tz)}",
                             color = Color(0xFFCDEBDA),
                             style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (iqamahMillis != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Iqamah ${Formatters.time(iqamahMillis, tz)}",
+                            color = Color(0xFFFFE9A8),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
@@ -4105,6 +4275,9 @@ private fun ScheduleCard(
     onToggleExpand: () -> Unit,
     onReminderClick: (Reminder) -> Unit,
     tz: TimeZone,
+    imsakMillis: Long = 0L,
+    syuruqMillis: Long = 0L,
+    onOpenMonthly: () -> Unit = {},
 ) {
     val otherReminders = reminders.filter { it.kind != ReminderKind.WAJIB }
     ChunkyCard {
@@ -4154,6 +4327,22 @@ private fun ScheduleCard(
                         )
                     }
                 }
+            }
+        }
+        if (imsakMillis > 0L && syuruqMillis > 0L) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Imsak ${Formatters.time(imsakMillis, tz)} • Syuruq ${Formatters.time(syuruqMillis, tz)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = onOpenMonthly,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text("Jadwal sebulan & bagikan ›", fontWeight = FontWeight.ExtraBold)
             }
         }
         if (!expanded && nextSunnah != null) {
@@ -4249,6 +4438,389 @@ private fun ReminderRow(reminder: Reminder, tz: TimeZone, onClick: () -> Unit) {
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/**
+ * Kartu Jumat (v1.7, khusus hari Jumat): hitung mundur shalat Jumat dan
+ * checklist promem — Al-Kahf, perbanyak shalawat, sedekah, dan datang awal.
+ * Shalawat/sedekah memakai kunci amalan harian yang sama (termasuk XP-nya);
+ * Al-Kahf dan datang awal hanya catatan centang tanpa XP.
+ */
+@Composable
+private fun FridayCard(
+    dhuhrMillis: Long,
+    now: Long,
+    tz: TimeZone,
+    kahfDone: Boolean,
+    awalDone: Boolean,
+    shalawatDone: Boolean,
+    sedekahDone: Boolean,
+    onToggleKahf: () -> Unit,
+    onToggleAwal: () -> Unit,
+    onToggleShalawat: () -> Unit,
+    onToggleSedekah: () -> Unit,
+) {
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+        shadowColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
+    ) {
+        SectionTitle(
+            "Jumat Berkah",
+            subtitle = if (now < dhuhrMillis) {
+                "Shalat Jumat ${Formatters.time(dhuhrMillis, tz)} • dalam ${compactCountdown(dhuhrMillis, now)}"
+            } else {
+                "Shalat Jumat hari ini ${Formatters.time(dhuhrMillis, tz)}"
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        FridayCheckRow(
+            title = "Baca Al-Kahf",
+            subtitle = "Cahaya antara dua Jumat (HR. Baihaqi — dinilai hasan oleh sebagian ulama)",
+            done = kahfDone,
+            onClick = onToggleKahf,
+        )
+        FridayCheckRow(
+            title = "Perbanyak shalawat",
+            subtitle = "Hari Jumat adalah hari terbanyak bershalawat (HR. Abu Dawud 1047)",
+            done = shalawatDone,
+            onClick = onToggleShalawat,
+        )
+        FridayCheckRow(
+            title = "Sedekah Jumat",
+            subtitle = "Sedekah dilipatgandakan; hari terbaik untuk bersedekah (HR. Ibnu Hibban)",
+            done = sedekahDone,
+            onClick = onToggleSedekah,
+        )
+        FridayCheckRow(
+            title = "Datang awal & mendengar khutbah",
+            subtitle = "Siang hari Jumat ada saat mustajab berdoa — banyak ulama menunjuk akhir siang sebelum Maghrib (HR. Muslim 853)",
+            done = awalDone,
+            onClick = onToggleAwal,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Centang shalawat & sedekah di sini sama dengan amalan harian. Semoga Jumat membawa keberkahan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FridayCheckRow(
+    title: String,
+    subtitle: String,
+    done: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.5.dp,
+            if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (done) "Selesai" else "Belum",
+                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Kartu Ramadhan (v1.6): tampil selama Ramadhan, sepekan sebelumnya
+ * (hitung mundur), dan pada hari Idul Fitri. Memuat imsak/iftar hari ini,
+ * hitung mundur berbuka, catatan 10 malam terakhir & Lailatul Qadr,
+ * serta pelacak tadarus halaman (tanpa XP).
+ */
+@Composable
+private fun RamadanCard(
+    inRamadan: Boolean,
+    isEidFitr: Boolean,
+    daysToRamadan: Int?,
+    hijriToday: id.attauhid.sholatku.data.HijriDate,
+    imsakMillis: Long,
+    maghribMillis: Long,
+    now: Long,
+    inLastTenNights: Boolean,
+    isLaylatulNight: Boolean,
+    todayPages: Int,
+    ramadanTotalPages: Int,
+    goalPages: Int,
+    tz: TimeZone,
+    onAddPages: (Int) -> Unit,
+) {
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+        shadowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+    ) {
+        SectionTitle(
+            when {
+                isEidFitr -> "Idul Fitri"
+                inRamadan -> "Ramadhan"
+                else -> "Menyambut Ramadhan"
+            },
+            subtitle = hijriToday.toString(),
+        )
+        Spacer(Modifier.height(10.dp))
+        when {
+            isEidFitr -> {
+                Text(
+                    "Selamat Idul Fitri. Lanjutkan takbir, tunaikan zakat fitrah sebelum shalat Id, " +
+                        "dan puasa 6 hari Syawal mulai besok (2–7 Syawal) bila mampu.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Awal Syawal mengikuti keputusan pemerintah melalui sidang isbat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            !inRamadan -> {
+                Text(
+                    "Ramadhan diperkirakan dimulai dalam ${daysToRamadan ?: "?"} hari " +
+                        "(hitung tabular, ±1 hari — ikuti sidang isbat).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Hari ini: Imsak ${Formatters.time(imsakMillis, tz)} • Maghrib ${Formatters.time(maghribMillis, tz)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            else -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("SAHUR / IMSAK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Formatters.time(imsakMillis, tz), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("BERBUKA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Formatters.time(maghribMillis, tz), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    when {
+                        now < imsakMillis -> "Imsak dalam ${compactCountdown(imsakMillis, now)} — sahur sebelum itu."
+                        now < maghribMillis -> "Berbuka dalam ${compactCountdown(maghribMillis, now)}. Semangat, tinggal sedikit lagi."
+                        else -> "Sudah berbuka. Jangan lupakan shalat Maghrib dan tarawih setelah Isya."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (inLastTenNights) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            if (isLaylatulNight) {
+                                "Malam ini malam ganjil dari 10 malam terakhir — perbanyak ibadah, bisa jadi Lailatul Qadr."
+                            } else {
+                                "10 malam terakhir Ramadhan — i'tikaf dan perbanyak ibadah, terutama malam ganjil."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Tadarus hari ini: $todayPages halaman (target harian $goalPages)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    val fraction = if (goalPages > 0) {
+                        (todayPages.toFloat() / goalPages.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    Box(
+                        Modifier.fillMaxWidth(fraction).height(10.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onAddPages(1) }) { Text("+1 halaman") }
+                    TextButton(onClick = { onAddPages(-1) }) { Text("−1") }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "Total ${ProgressRules.juzFromPages(ramadanTotalPages)}/30 juz (±$ramadanTotalPages/604 hal.)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (hijriToday.day >= 20) {
+                    Text(
+                        "Menjelang akhir Ramadhan: tunaikan zakat fitrah sebelum shalat Idul Fitri.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Kartu qadha (v1.5): shalat hari ini yang sudah masuk waktu tetapi belum
+ * dicatat dapat ditandai “Sudah” atau “Terlewat” oleh pengguna sendiri;
+ * shalat terlewat dari hari-hari sebelumnya dicatat qadha-nya di sini.
+ * Qadha tidak memberi XP/permata dan tidak pernah ditandai otomatis.
+ */
+@Composable
+private fun QadhaCard(
+    todayMissable: List<Pair<PrayerKind, Long>>,
+    pending: List<Pair<String, PrayerKind>>,
+    isFriday: Boolean,
+    tz: TimeZone,
+    onMarkDone: (PrayerKind, Long) -> Unit,
+    onMarkMissed: (PrayerKind) -> Unit,
+    onQadhaDone: (String, PrayerKind) -> Unit,
+    onUndoMissed: (String, PrayerKind) -> Unit,
+) {
+    ChunkyCard {
+        SectionTitle(
+            "Qadha & yang terlewat",
+            subtitle = "Hanya Anda yang menandai — aplikasi tidak menebak uzur siapa pun",
+        )
+        if (todayMissable.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Hari ini sudah masuk waktu, belum dicatat:",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            todayMissable.forEach { (kind, at) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            labelFor(kind, isFriday),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            Formatters.time(at, tz),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onMarkDone(kind, at) }) { Text("Sudah") }
+                    TextButton(onClick = { onMarkMissed(kind) }) { Text("Terlewat") }
+                }
+            }
+        }
+        if (pending.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Belum qadha (${pending.size}):",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            val counts = pending.groupingBy { it.second }.eachCount()
+            listOf(
+                PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR,
+                PrayerKind.MAGHRIB, PrayerKind.ISHA,
+            ).forEach { kind ->
+                val n = counts[kind] ?: 0
+                if (n > 0) {
+                    Text(
+                        "${kind.label} • $n kali belum qadha",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            pending.take(6).forEach { (missedDay, kind) ->
+                val friday = runCatching {
+                    LocalDate.parse(missedDay).dayOfWeek == java.time.DayOfWeek.FRIDAY
+                }.getOrDefault(false)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            labelFor(kind, friday),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            missedDay,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onQadhaDone(missedDay, kind) }) { Text("Sudah qadha") }
+                    TextButton(onClick = { onUndoMissed(missedDay, kind) }) { Text("Urungkan") }
+                }
+            }
+            if (pending.size > 6) {
+                Text(
+                    "dan ${pending.size - 6} lainnya…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        InfoNote("Qadha dicatat tanpa XP/permata agar jurnal tetap jujur. Sakit, perjalanan, dan haid adalah uzur — tidak perlu menandai apa pun bila sedang berhalangan.")
     }
 }
 
@@ -4500,6 +5072,13 @@ private fun labelFor(kind: PrayerKind, isFriday: Boolean): String =
 
 private fun rakaatFor(kind: PrayerKind, isFriday: Boolean): Int =
     if (kind == PrayerKind.DHUHR && isFriday) 2 else kind.rakaat
+
+/** Hari sipil (epochDay) dari instan di zona waktu — aman DST & API 26. */
+private fun epochDayOf(millis: Long, tz: TimeZone): Long =
+    Calendar.getInstance(tz).run {
+        timeInMillis = millis
+        LocalDate.of(get(Calendar.YEAR), get(Calendar.MONTH) + 1, get(Calendar.DAY_OF_MONTH)).toEpochDay()
+    }
 
 private fun compactCountdown(target: Long?, now: Long): String {
     if (target == null) return "--:--"

@@ -224,9 +224,9 @@ object AmalanInfo {
      * Tarawih hanya muncul bila malam itu masuk bulan Ramadhan; puasa sunnah
      * disembunyikan pada hari-hari yang dilarang berpuasa dan saat Ramadhan.
      */
-    fun visibleForDay(dayStart: Long, timeZone: TimeZone): List<Amalan> {
-        val hijri = IslamicCalendar.fromGregorian(dayStart, timeZone)
-        val ramadanNight = IslamicCalendar.isRamadanOnNightOf(dayStart, timeZone)
+    fun visibleForDay(dayStart: Long, timeZone: TimeZone, correctionDays: Int = 0): List<Amalan> {
+        val hijri = IslamicCalendar.fromGregorian(dayStart, timeZone, correctionDays)
+        val ramadanNight = IslamicCalendar.isRamadanOnNightOf(dayStart, timeZone, correctionDays)
         return all.filter { item ->
             when {
                 item.ramadanOnly && !ramadanNight -> false

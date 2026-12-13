@@ -14,10 +14,12 @@ import androidx.core.content.ContextCompat
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.data.AmalanInfo
+import id.attauhid.sholatku.data.AudioRules
 import id.attauhid.sholatku.data.FollowUpRules
 import id.attauhid.sholatku.data.NiatRules
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.ProgressStore
+import id.attauhid.sholatku.data.ReminderKind
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SessionRules
 import id.attauhid.sholatku.data.SettingsStore
@@ -104,6 +106,7 @@ class PrayerReceiver : BroadcastReceiver() {
         val kind = MosqueCheck.prayerKindFromReminderId(id)
         val dayStart = ScheduleBuilder.dayStartMillis(trigger, store)
         val dayKey = ProgressStore.dayKey(dayStart, store.timeZone)
+        store.recordAlarmFired(if (id == "test_alarm") "Tes alarm" else title)
 
         // Alarm yatim dari pengaturan lama (kota/metode/ikhtiyat/pre-reminder
         // berubah, atau jadwal sebelum perbaikan pembatalan) tidak boleh
@@ -134,7 +137,7 @@ class PrayerReceiver : BroadcastReceiver() {
             reminderId = id,
             adhanEnabled = store.adhanEnabled,
             soundEnabled = store.soundEnabled,
-        )
+        ) && AudioRules.playsAdzan(store.adzanMode, ReminderKind.WAJIB, kind)
         // Mode Khusyuk: selama sesi aktif, pengingat bukan-wajib dibisukan
         // (tampil senyap di channel khusyuk). Wajib tidak pernah dibisukan.
         val khusyukSuppress = KhusyukRules.shouldSuppressReminder(
@@ -166,6 +169,8 @@ class PrayerReceiver : BroadcastReceiver() {
                 channelId = when {
                     khusyukSuppress -> KhusyukManager.CHANNEL_ID
                     wantsAdhan -> AlarmScheduler.CHANNEL_ID_ADHAN
+                    intent?.getStringExtra("kind") == "SUNNAH" -> AlarmScheduler.CHANNEL_SUNNAH
+                    intent?.getStringExtra("kind") == "PRE_WAJIB" -> AlarmScheduler.CHANNEL_PRE
                     else -> AlarmScheduler.CHANNEL_ID
                 },
                 khusyukSilent = khusyukSuppress,

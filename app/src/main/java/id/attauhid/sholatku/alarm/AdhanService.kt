@@ -1,5 +1,6 @@
 package id.attauhid.sholatku.alarm
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -15,6 +16,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.data.SettingsStore
@@ -292,5 +294,28 @@ class AdhanService : Service() {
             putExtra(EXTRA_ID, reminderId)
             putExtra(EXTRA_TRIGGER, trigger)
         }
+
+        /** Tes bunyi adzan (±20 detik lalu berhenti otomatis) dari Pusat Kesehatan Pengingat. */
+        fun startTest(context: Context): Boolean = runCatching {
+            ContextCompat.startForegroundService(
+                context,
+                playIntent(
+                    context,
+                    "Tes adzan",
+                    "Tes bunyi pengingat adzan.",
+                    "Ini hanya tes bunyi, bukan adzan syar'i.",
+                    "test_adhan",
+                    System.currentTimeMillis(),
+                ),
+            )
+            val am = context.getSystemService(AlarmManager::class.java)
+            val stopIntent = Intent(context, AdhanService::class.java).setAction(ACTION_STOP)
+            val pi = PendingIntent.getService(
+                context, STOP_REQUEST_CODE + 77, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            am?.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 20_000L, pi)
+            true
+        }.getOrDefault(false)
     }
 }

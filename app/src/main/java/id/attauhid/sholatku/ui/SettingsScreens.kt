@@ -3,6 +3,11 @@ package id.attauhid.sholatku.ui
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.app.AlarmManager
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -58,6 +63,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NightsStay
@@ -111,6 +117,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -122,9 +129,17 @@ import id.attauhid.sholatku.data.CalculationMethod
 import id.attauhid.sholatku.data.Cities
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.ProgressStore
+import id.attauhid.sholatku.alarm.AdhanService
+import id.attauhid.sholatku.data.AdzanMode
+import id.attauhid.sholatku.data.BackupCodec
+import id.attauhid.sholatku.data.BackupManager
+import id.attauhid.sholatku.data.HighLatitudeRule
+import id.attauhid.sholatku.data.IqamahTiming
 import id.attauhid.sholatku.data.Madhab
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.Qibla
+import id.attauhid.sholatku.data.SavedPlace
+import id.attauhid.sholatku.data.SavedPlacesStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.LocationAutoRefresh
@@ -133,7 +148,12 @@ import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.update.AvailableUpdate
 import id.attauhid.sholatku.update.UpdateCheck
 import id.attauhid.sholatku.update.Updater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
@@ -194,15 +214,72 @@ fun SettingsScreen(
     onGpsClick: () -> Unit,
     onMosquePermissionClick: () -> Unit,
     onChanged: () -> Unit,
+    onDataRestored: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showCityDialog by rememberSaveable { mutableStateOf(false) }
     var showMethodDialog by rememberSaveable { mutableStateOf(false) }
     var permissionTick by remember { mutableIntStateOf(0) }
     var sessionTick by remember { mutableIntStateOf(0) }
+    var actionMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    val placesStore = remember(context) { SavedPlacesStore(context) }
+    var placesVersion by remember { mutableIntStateOf(0) }
+    var showSavePlaceDialog by rememberSaveable { mutableStateOf(false) }
+    var newPlaceName by rememberSaveable { mutableStateOf("") }
 
-    // Pemilih berkas audio adzan kustom pengguna (SAF, izin baca persisten).
-    // Berkas tidak disalin & tidak diunggah ke mana pun; hanya URI-nya disimpan.
+    // Ekspor cadangan JSON lewat SAF (tanpa izin penyimpanan).
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    val json = BackupManager.exportJson(
+                        context,
+                        java.time.Instant.now().toString(),
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Tidak dapat membuka berkas tujuan.")
+                }
+                withContext(Dispatchers.Main) {
+                    actionMessage = result.fold(
+                        onSuccess = { "Cadangan berhasil disimpan. Simpan baik-baik: berisi lokasi & jurnal shalat Anda." },
+                        onFailure = { "Ekspor gagal: ${it.message ?: "kesalahan tidak diketahui"}" },
+                    )
+                }
+            }
+        }
+    }
+
+    // Impor: baca berkas, minta konfirmasi dulu sebelum menimpa semua data.
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?.toString(Charsets.UTF_8)
+                }.getOrNull()
+                withContext(Dispatchers.Main) {
+                    if (text.isNullOrBlank()) {
+                        actionMessage = "Impor gagal: berkas tidak dapat dibaca."
+                    } else if (text.length > BackupCodec.MAX_IMPORT_CHARS) {
+                        actionMessage = "Impor gagal: berkas terlalu besar."
+                    } else {
+                        pendingRestoreJson = text
+                    }
+                }
+            }
+        }
+    }
+
+    // Pemilih berkas audio adzan pengguna (SAF, izin baca persisten). Satu picker
+    // mengisi kedua model preferensi (adhanCustomUri & adzanAudioUri) agar pilihan
+    // pengguna konsisten di semua jalur pemutaran.
     val adhanPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -224,10 +301,14 @@ fun SettingsScreen(
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             }.getOrNull()
             store.setCustomAdhan(uri.toString(), name)
+            store.updateAdzanAudioUri(uri.toString())
             store.updateAdhanEnabled(true)
+            actionMessage = "Berkas adzan tersimpan dan akan dipakai pada waktu wajib."
             onChanged()
         }
     }
+    val adzanAudioLauncher = adhanPicker
+
     fun clearCustomAdhan() {
         store.adhanCustomUri?.let { old ->
             runCatching {
@@ -237,6 +318,7 @@ fun SettingsScreen(
             }
         }
         store.setCustomAdhan(null, null)
+        store.updateAdzanAudioUri(null)
         onChanged()
     }
 
@@ -311,6 +393,89 @@ fun SettingsScreen(
                     title = "Metode perhitungan",
                     value = "${store.method.label} — ${store.method.description}",
                     onClick = { showMethodDialog = true },
+                )
+                Spacer(Modifier.height(14.dp))
+                SubLabel("Tempat tersimpan")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Simpan Rumah, Kantor, atau Masjid langganan untuk berpindah cepat tanpa GPS. " +
+                        "Memakai tempat mematikan lokasi otomatis seperti memilih kota manual.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                val places = remember(placesVersion) { placesStore.list() }
+                if (places.isEmpty()) {
+                    Text(
+                        "Belum ada tempat tersimpan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    places.forEach { place ->
+                        val isActive = store.activePlaceName.equals(place.name, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        place.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        place.areaLine(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (isActive) {
+                                    Text(
+                                        "Dipakai",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    TextButton(
+                                        onClick = {
+                                            store.applySavedPlace(place)
+                                            onChanged()
+                                            actionMessage = "Tempat “${place.name}” dipakai sebagai lokasi tetap."
+                                        },
+                                    ) { Text("Pakai", fontWeight = FontWeight.ExtraBold) }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        placesStore.delete(place.name)
+                                        placesVersion++
+                                        if (isActive) store.clearActivePlace()
+                                        actionMessage = "Tempat “${place.name}” dihapus."
+                                    },
+                                ) { Text("Hapus") }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                ChunkyButton(
+                    text = "Simpan lokasi saat ini sebagai tempat…",
+                    icon = Icons.Filled.LocationOn,
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                    onClick = {
+                        newPlaceName = store.activePlaceName.ifBlank { store.cityName }
+                        showSavePlaceDialog = true
+                    },
                 )
             }
         }
@@ -457,17 +622,227 @@ fun SettingsScreen(
                         ) { store.setPreReminder(v); onChanged() }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                SubLabel("Koreksi tanggal Hijriah (± hari dari hitungan tabular)")
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(-2, -1, 0, 1, 2).forEach { v ->
+                        ChoiceChip(
+                            label = when (v) {
+                                0 -> "0 (tabular)"
+                                else -> if (v < 0) "$v hari" else "+$v hari"
+                            },
+                            selected = store.hijriCorrectionDays == v,
+                        ) { store.updateHijriCorrectionDays(v); onChanged() }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote(
+                    "Sesuaikan bila penetapan resmi setempat (mis. sidang isbat) berbeda sehari-dua dari kalender " +
+                        "tabular aplikasi. Koreksi ini berlaku konsisten: label Hijriah, Tarawih, dan puasa sunnah."
+                )
+                Spacer(Modifier.height(12.dp))
+                SubLabel("Lintang tinggi — bila sudut Subuh/Isya tak tercapai")
+                Spacer(Modifier.height(6.dp))
+                HighLatitudeRule.entries.forEach { rule ->
+                    ChoiceRow(
+                        title = rule.label,
+                        subtitle = rule.description,
+                        selected = store.highLatitudeRule == rule,
+                    ) { store.updateHighLatitudeRule(rule); onChanged() }
+                    Spacer(Modifier.height(7.dp))
+                }
+                InfoNote("Hanya berdampak di lintang tinggi (kira-kira di atas 48°) pada musim panas, ketika fajar/isya astronomis tak pernah hilang. Di Indonesia pilihan ini tidak mengubah jadwal.")
             }
         }
 
         item {
-            SectionCard("Notifikasi", icon = Icons.Filled.NotificationsActive) {
-                SwitchRow("Bunyikan suara notifikasi", null, store.soundEnabled) { v ->
+            SectionCard("Offset Masjid & Iqamah", icon = Icons.Filled.Mosque) {
+                Text(
+                    "Geser waktu per shalat untuk mengikuti jadwal resmi masjid setempat, dan atur jeda iqamah. " +
+                        "Berlaku pada tampilan, alarm, dan widget.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                listOf(PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR, PrayerKind.MAGHRIB, PrayerKind.ISHA)
+                    .forEach { kind ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                kind.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    store.setPrayerOffset(kind, store.prayerOffsetMinutes(kind) - 1)
+                                    onChanged()
+                                },
+                            ) { Text("−", fontSize = 20.sp, fontWeight = FontWeight.Black) }
+                            Text(
+                                formatOffset(store.prayerOffsetMinutes(kind)),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.width(64.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                            TextButton(
+                                onClick = {
+                                    store.setPrayerOffset(kind, store.prayerOffsetMinutes(kind) + 1)
+                                    onChanged()
+                                },
+                            ) { Text("+", fontSize = 20.sp, fontWeight = FontWeight.Black) }
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            IqamahTiming.OPTIONS.forEach { v ->
+                                ChoiceChip(
+                                    label = "Iqamah $v mnt",
+                                    selected = store.iqamahMinutes(kind) == v,
+                                ) { store.setIqamahMinutes(kind, v); onChanged() }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                InfoNote("Offset dibatasi ±15 menit. Syuruq & Imsak tidak digeser sendiri-sendiri; Imsak mengikuti Subuh.")
+            }
+        }
+
+        item {
+            SectionCard("Ramadhan & Puasa", icon = Icons.Filled.WbTwilight) {
+                SwitchRow(
+                    title = "Pengingat imsak Ramadhan",
+                    subtitle = "Berbunyi tepat imsak pada hari-hari Ramadhan.",
+                    checked = store.imsakRamadanReminderEnabled,
+                ) { v -> store.setImsakRamadanReminder(v); onChanged() }
+                SwitchRow(
+                    title = "Pengingat berbuka (iftar)",
+                    subtitle = "Berbunyi saat Maghrib pada hari Ramadhan.",
+                    checked = store.iftarRamadanReminderEnabled,
+                ) { v -> store.setIftarRamadanReminder(v); onChanged() }
+                SwitchRow(
+                    title = "Pengingat Lailatul Qadr",
+                    subtitle = "Malam ganjil 10 malam terakhir Ramadhan, setelah Isya.",
+                    checked = store.laylatulQadrReminderEnabled,
+                ) { v -> store.setLaylatulQadrReminder(v); onChanged() }
+                SwitchRow(
+                    title = "Pengingat imsak puasa sunnah",
+                    subtitle = "Hanya pada hari yang dianjurkan: Ayyamul Bidh, Senin–Kamis, Asyura, Arafah, Syawal, Daud.",
+                    checked = store.fastingDayReminderEnabled,
+                ) { v -> store.setFastingDayReminder(v); onChanged() }
+                Spacer(Modifier.height(10.dp))
+                SubLabel("Target tadarus Ramadhan (halaman per hari)")
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(5, 10, 20, 30).forEach { v ->
+                        ChoiceChip(
+                            label = "$v hal/hari",
+                            selected = store.tadarusGoalPages == v,
+                        ) { store.updateTadarusGoalPages(v); onChanged() }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote("Kalender puasa 30 hari dan kendali Puasa Daud ada di tab Sunnah. Semua tanggal Ramadhan mengikuti kalender tabular + koreksi Hijriah Anda; penetapan resmi (sidang isbat) tetap didahulukan.")
+            }
+        }
+
+        item {
+            SectionCard("Notifikasi & Adzan", icon = Icons.Filled.NotificationsActive) {
+                SwitchRow("Bunyikan suara", null, store.soundEnabled) { v ->
                     store.setSound(v); onChanged()
                 }
                 SwitchRow("Getarkan perangkat", null, store.vibrateEnabled) { v ->
                     store.setVibrate(v); onChanged()
                 }
+                Spacer(Modifier.height(10.dp))
+                SubLabel("Bunyi adzan panjang")
+                Spacer(Modifier.height(6.dp))
+                AdzanMode.entries.forEach { mode ->
+                    ChoiceRow(
+                        title = mode.label,
+                        subtitle = mode.description,
+                        selected = store.adzanMode == mode,
+                    ) { store.updateAdzanMode(mode); onChanged() }
+                    Spacer(Modifier.height(7.dp))
+                }
+                Text(
+                    if (store.adzanAudioUri != null) {
+                        "Memakai berkas adzan pilihan Anda."
+                    } else {
+                        "Belum memilih berkas adzan — memakai bunyi alarm bawaan perangkat."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                ChunkyButton(
+                    text = "Pilih berkas adzan (MP3)",
+                    onClick = { adzanAudioLauncher.launch(arrayOf("audio/*")) },
+                    icon = Icons.Filled.MusicNote,
+                )
+                if (store.adzanAudioUri != null) {
+                    Spacer(Modifier.height(6.dp))
+                    ChunkyButton(
+                        text = "Hapus berkas adzan",
+                        onClick = {
+                            runCatching {
+                                store.adzanAudioUri?.let { saved ->
+                                    context.contentResolver.releasePersistableUriPermission(
+                                        Uri.parse(saved), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                    )
+                                }
+                            }
+                            store.updateAdzanAudioUri(null)
+                            actionMessage = "Berkas adzan dihapus; kembali memakai bunyi alarm perangkat."
+                            onChanged()
+                        },
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                ChunkyButton(
+                    text = "Tes adzan",
+                    onClick = {
+                        val started = AdhanService.startTest(context)
+                        actionMessage = if (started) {
+                            "Adzan tes berbunyi (maks. 20 detik). Ketuk “Hentikan adzan” pada notifikasi untuk berhenti."
+                        } else {
+                            "Sistem menolak memulai adzan tes. Periksa izin notifikasi di Kesehatan Pengingat."
+                        }
+                    },
+                    icon = Icons.Filled.NotificationsActive,
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                )
+                AnimatedVisibility(visible = actionMessage != null) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        InfoNote(actionMessage ?: "")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote(
+                    "Notifikasi shalat wajib kini punya tombol “Sudah shalat” (mencatat + XP manual), “Tunda 10 mnt” " +
+                        "(maks. 3×), dan “Hentikan adzan”. Kanal notifikasi dipisah per jenis (adzan / sunnah / " +
+                        "persiapan / status masjid) dan tidak dibuat ulang — atur suara kanal lewat Pengaturan " +
+                        "sistem aplikasi bila perlu. Pastikan mode Jangan Ganggu tidak memblokir aplikasi."
+                )
                 if (store.vibrateEnabled) {
                     Spacer(Modifier.height(6.dp))
                     SubLabel("Pola getar")
@@ -859,6 +1234,79 @@ fun SettingsScreen(
         }
 
         item {
+            ReminderHealthCard(store = store, tick = permissionTick, onMessage = { actionMessage = it })
+        }
+
+        item {
+            SectionCard("Tampilan & Aksesibilitas", icon = Icons.Filled.WbSunny) {
+                SwitchRow(
+                    title = "Mode fokus",
+                    subtitle = "Sembunyikan misi XP, peti permata, dan peta akhirat dari Beranda.",
+                    checked = store.focusMode,
+                ) { v -> store.updateFocusMode(v); onChanged() }
+                SwitchRow(
+                    title = "Kurangi animasi",
+                    subtitle = "Matikan confetti dan animasi permata terbang.",
+                    checked = store.reduceMotion,
+                ) { v -> store.updateReduceMotion(v); onChanged() }
+                SwitchRow(
+                    title = "Kontras tinggi",
+                    subtitle = "Skema hitam-putih pekat untuk keterbacaan maksimal.",
+                    checked = store.highContrastEnabled,
+                ) { v -> store.setHighContrast(v); onChanged() }
+                Spacer(Modifier.height(8.dp))
+                SubLabel("Ukuran teks")
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(90, 100, 115, 130).forEach { v ->
+                        ChoiceChip(
+                            label = "$v%",
+                            selected = store.textScalePercent == v,
+                        ) { store.updateTextScalePercent(v); onChanged() }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                InfoNote("Elemen interaktif utama (shalat, amalan, tombol) dapat dibaca TalkBack; ilustrasi dekoratif dilewati. Ukuran teks berlaku untuk seluruh aplikasi.")
+            }
+        }
+
+        item {
+            SectionCard("Cadangan & Pulihkan", icon = Icons.Filled.Refresh) {
+                Text(
+                    "Ekspor pengaturan dan jurnal shalat (XP, streak, qadha, amalan) ke satu berkas JSON di " +
+                        "perangkat Anda, lalu impor lagi bila berganti ponsel atau memasang ulang. Berkas berisi " +
+                        "koordinat dan catatan ibadah — simpan secara pribadi, jangan dibagikan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                ChunkyButton(
+                    text = "Ekspor cadangan (JSON)",
+                    onClick = { exportLauncher.launch("pengingat-sholat-backup.json") },
+                    icon = Icons.Filled.Refresh,
+                )
+                Spacer(Modifier.height(6.dp))
+                ChunkyButton(
+                    text = "Impor cadangan…",
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*")) },
+                    icon = Icons.Filled.Refresh,
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                )
+                AnimatedVisibility(visible = actionMessage != null) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        InfoNote(actionMessage ?: "")
+                    }
+                }
+            }
+        }
+
+        item {
             SectionCard("Shalat Wajib yang Diingatkan", icon = Icons.Filled.Mosque) {
                 listOf(PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR, PrayerKind.MAGHRIB, PrayerKind.ISHA).forEach { kind ->
                     SwitchRow(
@@ -989,6 +1437,260 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showMethodDialog = false }) { Text("Tutup") } },
+        )
+    }
+
+    if (showSavePlaceDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavePlaceDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Simpan tempat") },
+            text = {
+                Column {
+                    Text(
+                        "Nama untuk lokasi saat ini (${store.areaLine()}):",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = newPlaceName,
+                        onValueChange = { newPlaceName = it },
+                        label = { Text("Nama tempat") },
+                        placeholder = { Text("Rumah / Kantor / Masjid …") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val details = store.locationDetails()
+                        val name = newPlaceName.trim().ifBlank { store.cityName }
+                        placesStore.save(
+                            SavedPlace(
+                                name = name,
+                                latitude = store.latitude,
+                                longitude = store.longitude,
+                                timeZoneId = store.timeZoneId,
+                                countryCode = details.countryCode,
+                                countryName = details.countryName,
+                                province = details.province,
+                                city = details.city,
+                                district = details.district,
+                            ),
+                        )
+                        placesVersion++
+                        showSavePlaceDialog = false
+                        actionMessage = "Tempat “$name” tersimpan."
+                    },
+                ) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePlaceDialog = false }) { Text("Batal") }
+            },
+        )
+    }
+
+    val pendingRestore = pendingRestoreJson
+    if (pendingRestore != null) {
+        val parsed = remember(pendingRestore) { runCatching { BackupCodec.decode(pendingRestore) } }
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Pulihkan cadangan?") },
+            text = {
+                Text(
+                    parsed.fold(
+                        onSuccess = { data ->
+                            val whenText = data.exportedAt.substringBefore('T').ifBlank { "tanpa tanggal" }
+                            "Cadangan dibuat $whenText. Semua pengaturan dan jurnal saat ini akan " +
+                                "diganti dengan isi berkas ini. Tindakan ini tidak dapat dibatalkan — " +
+                                "pertimbangkan ekspor cadangan baru sebelum melanjutkan."
+                        },
+                        onFailure = { "Berkas ini tidak valid: ${it.message ?: "format tidak dikenali"}" },
+                    ),
+                )
+            },
+            confirmButton = {
+                if (parsed.isSuccess) {
+                    TextButton(
+                        onClick = {
+                            BackupManager.restore(context, parsed.getOrThrow())
+                            pendingRestoreJson = null
+                            onChanged()
+                            onDataRestored()
+                        },
+                    ) { Text("Pulihkan semua") }
+                } else {
+                    TextButton(onClick = { pendingRestoreJson = null }) { Text("Tutup") }
+                }
+            },
+            dismissButton = {
+                if (parsed.isSuccess) {
+                    TextButton(onClick = { pendingRestoreJson = null }) { Text("Batal") }
+                }
+            },
+        )
+    }
+}
+
+private fun formatOffset(minutes: Int): String = when {
+    minutes == 0 -> "0 mnt"
+    minutes > 0 -> "+$minutes mnt"
+    else -> "$minutes mnt"
+}
+
+@Composable
+private fun HealthRow(title: String, status: String, ok: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(9.dp).clip(CircleShape)
+                .background(if (ok) MaterialTheme.colorScheme.primary else Color(0xFFB97A00)),
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Pusat diagnosis pengingat: izin, exact alarm, optimasi baterai, DND,
+ * lokasi latar belakang, dan alarm terakhir yang benar-benar berbunyi.
+ */
+@Composable
+private fun ReminderHealthCard(store: SettingsStore, tick: Int, onMessage: (String) -> Unit) {
+    val context = LocalContext.current
+    // tick dibaca agar status izin segar tiap layar dibuka kembali.
+    @Suppress("UNUSED_EXPRESSION") tick
+    val notifOk = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    val exactOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() ?: true
+    } else {
+        true
+    }
+    val batteryOk = context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+    val dndActive = context.getSystemService(NotificationManager::class.java)
+        ?.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    val lastAlarmText = if (store.lastAlarmAt > 0L) {
+        val fmt = SimpleDateFormat("EEEE, d MMM yyyy HH:mm", Locale("id", "ID"))
+        fmt.format(Date(store.lastAlarmAt)) + " • " + store.lastAlarmLabel.ifBlank { "pengingat" }
+    } else {
+        "Belum ada pengingat berbunyi sejak pemasangan"
+    }
+
+    SectionCard("Kesehatan Pengingat", icon = Icons.Filled.NotificationsActive) {
+        HealthRow("Notifikasi", if (notifOk) "Aktif" else "Belum diizinkan — pengingat tidak akan tampil", notifOk)
+        HealthRow(
+            "Alarm tepat waktu",
+            if (exactOk) "Aktif (exact alarm)" else "Belum aktif — Android dapat menunda alarm",
+            exactOk,
+        )
+        if (!exactOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Spacer(Modifier.height(4.dp))
+            ChunkyButton(
+                text = "Izinkan alarm tepat waktu",
+                icon = Icons.Filled.NotificationsActive,
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                .setData(Uri.parse("package:${context.packageName}")),
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        HealthRow(
+            "Baterai",
+            if (batteryOk) "Tidak dibatasi" else "Dibatasi sistem — alarm dapat terlambat di sebagian ponsel",
+            batteryOk,
+        )
+        HealthRow(
+            "Jangan Ganggu (DND)",
+            if (dndActive) "Aktif — pastikan kanal aplikasi diizinkan di pengaturan DND" else "Nonaktif",
+            !dndActive,
+        )
+        if (store.mosqueCheckEnabled) {
+            val bgOk = LocationAutoRefresh.hasBackgroundLocationPermission(context)
+            HealthRow(
+                "Lokasi selalu (deteksi masjid)",
+                if (bgOk) "Aktif" else "Belum “selalu” — deteksi hanya saat aplikasi dibuka",
+                bgOk,
+            )
+        }
+        HealthRow("Alarm terakhir berbunyi", lastAlarmText, store.lastAlarmAt > 0L)
+        Spacer(Modifier.height(10.dp))
+        ChunkyButton(
+            text = "Tes alarm 10 detik",
+            icon = Icons.Filled.NotificationsActive,
+            onClick = {
+                AlarmScheduler.scheduleTest(context)
+                onMessage("Tes dijadwalkan 10 detik lagi. Bila berbunyi, jalur alarm dasar sehat.")
+            },
+        )
+        Spacer(Modifier.height(6.dp))
+        ChunkyButton(
+            text = "Tes adzan",
+            icon = Icons.Filled.MusicNote,
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+            onClick = {
+                val started = AdhanService.startTest(context)
+                onMessage(
+                    if (started) "Adzan tes berbunyi." else "Sistem menolak adzan tes — periksa izin notifikasi.",
+                )
+            },
+        )
+        Spacer(Modifier.height(6.dp))
+        ChunkyButton(
+            text = "Buka pengaturan baterai",
+            icon = Icons.Filled.Refresh,
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+            onClick = {
+                val opened = runCatching {
+                    context.startActivity(
+                        Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(Uri.parse("package:${context.packageName}")),
+                    )
+                    true
+                }.getOrDefault(false)
+                if (!opened) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                        )
+                    }
+                }
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        InfoNote(
+            "Di sebagian ponsel (Xiaomi, Samsung, Oppo/Vivo, dll.) pengingat juga tertahan bila aplikasi " +
+                "dikunci dari daftar aplikasi terakhir, dibatasi di latar belakang, atau kanal notifikasi " +
+                "aplikasi dimatikan suaranya di Pengaturan sistem. Matikan pembatasan baterai untuk " +
+                "aplikasi ini dan jangan bersihkan aplikasi dari recent-apps."
         )
     }
 }
