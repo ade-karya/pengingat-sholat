@@ -2853,7 +2853,7 @@ internal fun ChestCard(
 // -------------------------------------------------- perilaku v1.5.0 (#2–#6)
 
 @Composable
-private fun ComebackCard(onStart: () -> Unit, onDismiss: () -> Unit) {
+internal fun ComebackCard(onStart: () -> Unit, onDismiss: () -> Unit) {
     ChunkyCard(
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
@@ -2904,7 +2904,7 @@ private fun ComebackCard(onStart: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun WeeklyFocusCard(
+internal fun WeeklyFocusCard(
     focusItem: Amalan?,
     candidates: List<Amalan>,
     isDone: (String) -> Boolean,
@@ -3002,7 +3002,7 @@ private fun WeeklyFocusCard(
 }
 
 @Composable
-private fun ContextualDalilCard(
+internal fun ContextualDalilCard(
     item: ContextualDalil,
     dalil: Dalil?,
     onAction: () -> Unit,
@@ -3071,7 +3071,7 @@ private fun ContextualDalilCard(
 }
 
 @Composable
-private fun NightIntentCard(
+internal fun NightIntentCard(
     existing: NightIntention?,
     tomorrowFajrLabel: String,
     departSuggestions: List<String>,
@@ -3181,7 +3181,7 @@ private fun NightIntentCard(
 }
 
 @Composable
-private fun MuhasabahCard(
+internal fun MuhasabahCard(
     filledEasy: String,
     filledHindrance: String,
     onSave: (easy: String, hindrance: String) -> Unit,
@@ -3304,7 +3304,7 @@ private fun MuhasabahCard(
 }
 
 @Composable
-private fun CircleCard(
+internal fun CircleCard(
     members: List<String>,
     isReminded: (String) -> Boolean,
     summaryText: String,
