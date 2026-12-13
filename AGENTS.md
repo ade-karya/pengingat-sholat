@@ -30,6 +30,7 @@ export ANDROID_HOME=/tmp/opencode/android-sdk   # sesuaikan dengan mesin; berisi
 ```
 
 - Dependensi adaptif/notification-suite di-cache Gradle lokal; bila `--offline` gagal resolve, jalankan sekali tanpa `--offline` (repo Google/Maven terjangkau).
+- `gradle.properties` mengaktifkan build cache + configuration cache + parallel + heap 4GB — build ulang tanpa perubahan sumber selesai dalam hitungan detik. Bila configuration cache bermasalah dengan skrip build, jalankan dengan `--no-configuration-cache` untuk diagnosis (jangan matikan permanen tanpa alasan).
 - Jangan klaim selesai tanpa menjalankan test yang relevan dan melaporkan hasilnya apa adanya.
 
 ## Arsitektur (peta paket)
