@@ -380,6 +380,14 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
 
 ## Riwayat rilis
 
+- **v2.2.0** — tata letak adaptif pola **nowinandroid** + pilihan tema: `NavigationSuiteScaffold`
+  resmi (Material 3 Adaptive) dengan `currentWindowAdaptiveInfo()` dari root — bilah bawah di
+  ponsel, rel navigasi di tablet potret, drawer di layar lebar — menggantikan bilah melayang
+  manual; lebar konten dibatasi 720dp/840dp di layar Medium/Expanded; layar **Dalil kini
+  dua-panel** (daftar + detail) di layar lebar, tetap satu kolom di ponsel. Ditambah pilihan
+  **Mode Tema Sistem/Terang/Gelap** di Pengaturan → Tampilan & Aksesibilitas (tersimpan,
+  langsung berlaku; kontras tinggi tetap sebagai sakelar terpisah). `AGENTS.md` ditambahkan
+  sebagai panduan kerja agen yang selalu diperbarui. Tanpa perubahan hisab, alarm, atau data.
 - **v2.1.0** — penyatuan semua rilis & worktree lokal ke satu aplikasi: tampilan editorial
   “Zamrud Senja” (palet zamrud–kuningan, tipografi serif, kartu garis rambut, bilah navigasi
   melayang, Beranda ditata ulang) di atas seluruh fitur v2.0.0 (integritas Fase 1–4, perilaku

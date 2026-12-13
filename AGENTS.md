@@ -10,7 +10,7 @@
 
 - Aplikasi Android **Pengingat Sholat** (`id.attauhid.sholatku`), Kotlin + Jetpack Compose (Material 3), minSdk 26, target/compileSdk 35, JDK 17.
 - Mengingatkan shalat wajib 5 waktu + sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih, dll.) dengan **hisab offline** (algoritma posisi matahari Meeus), dalil Al-Qur'an/hadits bersumber, kompas kiblat, widget, dan progres harian (XP/permata/streak — ditegaskan sebagai penanda aplikasi, **bukan pahala**).
-- Versi terkini: **2.1.0** (`versionCode` 20 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis.
+- Versi terkini: **2.2.0** (`versionCode` 21 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis.
 - Bahasa dokumentasi & UI: Indonesia. Teks dalil wajib bersumber (kitab + nomor hadits); terjemahan mengikuti Kemenag RI.
 
 ## Build & test
@@ -94,4 +94,4 @@ Perbarui `AGENTS.md` (commit bersama perubahan terkait) setiap kali:
 3. Ditemukan jebakan baru (API eksperimental, alias Gradle terlarang, perilaku Paparazzi/lint, dsb.).
 4. Konvensi UI/domain berubah.
 
-Terakhir diperbarui: 2026-12-13 (v2.1.0 + tata letak adaptif Material 3 pola nowinandroid + pilihan mode tema + Dalil dua-panel).
+Terakhir diperbarui: 2026-12-13 (v2.2.0: tata letak adaptif pola nowinandroid + pilihan mode tema + Dalil dua-panel + rilis GitHub).
