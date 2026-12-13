@@ -271,8 +271,8 @@ fun QiblaScreen(store: SettingsStore) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             ScreenHeader(
@@ -285,7 +285,7 @@ fun QiblaScreen(store: SettingsStore) {
         }
 
         item {
-            ChunkyCard(contentPadding = PaddingValues(8.dp)) {
+            ChunkyCard(contentPadding = PaddingValues(16.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {

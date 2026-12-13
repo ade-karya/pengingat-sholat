@@ -350,10 +350,15 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+        // Urutan baru (fokus -> isi -> refleksi -> progres):
+        // sapaan ringkas, shalat berikutnya, jadwal + ceklis, jadwal sunnah,
+        // pintasan tab, dalil hari ini, amalan, lalu progres yang kini
+        // dikumpulkan di satu bagian tenang di bawah (sebelumnya tersebar
+        // di sapaan atas dan kartu misi).
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 HomeTopBar(
@@ -363,18 +368,8 @@ fun HomeScreen(
                     areaLine = store.areaLine(),
                     countryCode = store.countryCode,
                     autoLocation = store.autoLocation,
-                    streak = streak,
-                    xp = totalXp,
-                    gems = totalGems,
-                    onStreakClick = { showStreakInfo = true },
                     onOpenSettings = onOpenSettings,
                 )
-            }
-
-            if (store.autoLocation && !hasLocation) {
-                item {
-                    LocationBanner(onRequestGps = onRequestGps)
-                }
             }
 
             item {
@@ -387,6 +382,12 @@ fun HomeScreen(
                     previousWajibMillis = previousWajib,
                     tz = tz,
                 )
+            }
+
+            if (store.autoLocation && !hasLocation) {
+                item {
+                    LocationBanner(onRequestGps = onRequestGps)
+                }
             }
 
             if (!canExact) {
@@ -411,14 +412,10 @@ fun HomeScreen(
                         amalanDone = amalanDone,
                         amalanTotal = amalanToday.size,
                         doneKinds = doneKinds,
-                        totalXp = totalXp,
-                        levelInfo = levelInfo,
                         mosqueNames = mosqueNames,
                         xpByKind = xpByKind,
                         mosqueChecking = mosqueChecking,
                         onMosqueCheck = { checkMosqueNow() },
-                        week = week,
-                        streak = streak,
                         isFriday = isFriday,
                         now = now,
                         times = todayWajib,
@@ -436,14 +433,23 @@ fun HomeScreen(
             }
 
             item {
-                DailyQuestCard(
-                    todayXp = todayXp,
-                    fardhuCount = completedCount,
-                    questAmalanTitle = questAmalan?.title,
-                    questAmalanDone = questAmalanDone,
-                    chestClaimed = progress.chestClaimed(dayKey),
-                    isFriday = isFriday,
-                    onClaimChest = { claimChest() },
+                ScheduleCard(
+                    reminders = reminders,
+                    times = todayWajib,
+                    nextWajib = nextWajib,
+                    nextSunnah = nextSunnah,
+                    expanded = showAllSchedule,
+                    onToggleExpand = { showAllSchedule = !showAllSchedule },
+                    onReminderClick = { selected = it },
+                    tz = tz,
+                )
+            }
+
+            item {
+                QuickActions(
+                    onOpenSunnah = onOpenSunnah,
+                    onOpenKiblat = onOpenKiblat,
+                    onOpenDalil = onOpenDalil,
                 )
             }
 
@@ -468,28 +474,30 @@ fun HomeScreen(
             }
 
             item {
+                ProgressSection(
+                    streak = streak,
+                    xp = totalXp,
+                    gems = totalGems,
+                    levelInfo = levelInfo,
+                    week = week,
+                    onStreakClick = { showStreakInfo = true },
+                )
+            }
+
+            item {
+                DailyQuestCard(
+                    todayXp = todayXp,
+                    fardhuCount = completedCount,
+                    questAmalanTitle = questAmalan?.title,
+                    questAmalanDone = questAmalanDone,
+                    chestClaimed = progress.chestClaimed(dayKey),
+                    isFriday = isFriday,
+                    onClaimChest = { claimChest() },
+                )
+            }
+
+            item {
                 AkhiratCard(onOpen = { showAkhirat = true })
-            }
-
-            item {
-                QuickActions(
-                    onOpenSunnah = onOpenSunnah,
-                    onOpenKiblat = onOpenKiblat,
-                    onOpenDalil = onOpenDalil,
-                )
-            }
-
-            item {
-                ScheduleCard(
-                    reminders = reminders,
-                    times = todayWajib,
-                    nextWajib = nextWajib,
-                    nextSunnah = nextSunnah,
-                    expanded = showAllSchedule,
-                    onToggleExpand = { showAllSchedule = !showAllSchedule },
-                    onReminderClick = { selected = it },
-                    tz = tz,
-                )
             }
 
             item {
@@ -502,6 +510,7 @@ fun HomeScreen(
                 )
             }
         }
+
 
         AnimatedVisibility(
             visible = feedback != null,
@@ -538,7 +547,7 @@ fun HomeScreen(
     if (showStreakInfo) {
         AlertDialog(
             onDismissRequest = { showStreakInfo = false },
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(24.dp),
             icon = {
                 GameBadge(
                     resId = R.drawable.game_fire,
@@ -578,12 +587,12 @@ fun HomeScreen(
                         )
                     }
                     Box(
-                        Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Box(
                             Modifier.fillMaxWidth(levelInfo.progress.coerceAtLeast(0.02f))
-                                .height(10.dp).clip(CircleShape)
+                                .height(6.dp).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.secondary)
                         )
                     }
@@ -665,9 +674,9 @@ internal fun AkhiratCard(onOpen: () -> Unit) {
     val content = MaterialTheme.colorScheme.onSecondaryContainer
     ChunkyCard(
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        borderColor = Gold.copy(alpha = 0.65f),
-        shadowColor = Gold.copy(alpha = 0.34f),
-        contentPadding = PaddingValues(16.dp),
+        borderColor = Gold.copy(alpha = 0.45f),
+        shadowColor = Gold.copy(alpha = 0.25f),
+        contentPadding = PaddingValues(20.dp),
         onClick = onOpen,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -683,7 +692,7 @@ internal fun AkhiratCard(onOpen: () -> Unit) {
                 Text(
                     "Janji akhirat",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     color = content,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -697,9 +706,10 @@ internal fun AkhiratCard(onOpen: () -> Unit) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     "${SurgaInfo.DEGREE_COUNT}",
+                    fontFamily = SerifFont,
                     fontSize = 30.sp,
                     lineHeight = 32.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     color = content,
                 )
                 Text(
@@ -728,7 +738,7 @@ internal fun AkhiratCard(onOpen: () -> Unit) {
             Text(
                 "Buka",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = content,
             )
             Icon(
@@ -762,9 +772,9 @@ internal fun AkhiratDialogContent(onDismiss: () -> Unit) {
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(),
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 14.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -784,7 +794,7 @@ internal fun AkhiratDialogContent(onDismiss: () -> Unit) {
                             Text(
                                 "Janji akhirat",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
                                 "Hadiah sejati dari Allah",
@@ -840,14 +850,14 @@ private fun SurgaPrinciplesCard(principles: List<SurgaPrinciple>) {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(
                 "Rahmat & amal",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = content,
             )
             Spacer(Modifier.height(2.dp))
@@ -871,13 +881,13 @@ private fun SurgaPrinciplesCard(principles: List<SurgaPrinciple>) {
                         Text(
                             principle.title,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             principle.value,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.ExtraBold,
                             color = content,
                         )
                         Spacer(Modifier.height(1.dp))
@@ -917,7 +927,7 @@ private fun SurgaDegreeHero() {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = BrandGreen,
-        border = BorderStroke(2.dp, BrandGreenDark),
+        border = BorderStroke(1.dp, BrandGreenDark),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
@@ -934,7 +944,7 @@ private fun SurgaDegreeHero() {
                         color = GoldLight,
                         fontSize = 42.sp,
                         lineHeight = 44.sp,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -981,7 +991,7 @@ internal fun FirdausRewardCard(garden: SurgaGarden) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
-        border = BorderStroke(1.5.dp, Gold.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
@@ -998,7 +1008,7 @@ internal fun FirdausRewardCard(garden: SurgaGarden) {
                     Text(
                         garden.name,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                         color = content,
                         modifier = Modifier.weight(1f),
                     )
@@ -1037,7 +1047,7 @@ internal fun SeeingAllahCard(reward: SurgaReward) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
@@ -1053,13 +1063,13 @@ internal fun SeeingAllahCard(reward: SurgaReward) {
                 Text(
                     "Puncak kenikmatan",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
                 Text(
                     reward.title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     color = content,
                 )
                 Spacer(Modifier.height(3.dp))
@@ -1084,7 +1094,7 @@ internal fun SurgaGardenList(gardens: List<SurgaGarden>) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -1153,7 +1163,7 @@ internal fun SurgaRewardList(rewards: List<SurgaReward>) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -1217,6 +1227,44 @@ private fun surgaRewardArt(id: String): Int = when (id) {
     else -> R.drawable.game_star
 }
 
+/**
+ * Bagian progres yang dikumpulkan di satu tempat tenang di bawah jadwal:
+ * rangkaian, XP, dan permata (dulu menumpuk di sapaan atas), level, dan
+ * strip pekan dibawahnya. Ketuk lencana untuk detail rangkaian & kalender.
+ */
+@Composable
+private fun ProgressSection(
+    streak: Int,
+    xp: Int,
+    gems: Int,
+    levelInfo: LevelInfo,
+    week: List<DayProgress>,
+    onStreakClick: () -> Unit,
+) {
+    ChunkyCard {
+        SectionTitle(
+            title = "Progres pekan ini",
+            subtitle = "Rangkaian, level, dan permata — penanda progres aplikasi, bukan pahala.",
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StreakBadge(days = streak, onClick = onStreakClick)
+            XpBadge(xp = xp, onClick = onStreakClick)
+            GemsBadge(gems = gems, onClick = onStreakClick)
+        }
+        Spacer(Modifier.height(16.dp))
+        LevelProgressBar(totalXp = xp, levelInfo = levelInfo)
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(12.dp))
+        WeekStrip(week = week, streak = streak)
+    }
+}
+
 @Composable
 private fun HomeTopBar(
     dayStart: Long,
@@ -1225,21 +1273,19 @@ private fun HomeTopBar(
     areaLine: String,
     countryCode: String,
     autoLocation: Boolean,
-    streak: Int,
-    xp: Int,
-    gems: Int,
-    onStreakClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    // Sapaan ringkas: tanggal (Masehi + Hijriah) dan wilayah di kiri,
+    // tombol pengaturan di kanan. Lencana progres dipindah ke
+    // ProgressSection di bagian bawah agar sapaan tetap tenang.
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
                 "Assalamu’alaikum",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 "${Formatters.dateLong(dayStart, tz)} • $hijri",
                 style = MaterialTheme.typography.bodySmall,
@@ -1247,7 +1293,7 @@ private fun HomeTopBar(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val flag = countryFlag(countryCode)
                 if (flag.isNotBlank()) {
@@ -1281,27 +1327,21 @@ private fun HomeTopBar(
                 }
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            StreakBadge(days = streak, onClick = onStreakClick)
-            Spacer(Modifier.height(6.dp))
-            XpBadge(xp = xp, onClick = onStreakClick)
-            Spacer(Modifier.height(6.dp))
-            GemsBadge(gems = gems, onClick = onStreakClick)
-        }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         Surface(
             onClick = onOpenSettings,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 1.dp,
             tonalElevation = 0.dp,
         ) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Filled.Settings,
                     contentDescription = "Pengaturan",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -1377,24 +1417,22 @@ private fun NextPrayerHero(
             }
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Tag(
-                        "SHOLAT BERIKUTNYA",
-                        container = Color.White.copy(alpha = 0.14f),
-                        contentColor = Color.White,
+                    Box(
+                        Modifier
+                            .width(26.dp)
+                            .height(2.dp)
+                            .clip(CircleShape)
+                            .background(GoldLight)
                     )
-                    Spacer(Modifier.weight(1f))
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                    ) {
-                        GameArt(
-                            resId = R.drawable.game_clock,
-                            modifier = Modifier.padding(6.dp).size(16.dp),
-                        )
-                    }
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        "SHOLAT BERIKUTNYA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     AnimatedContent(
                         targetState = nextWajib?.title?.removePrefix("Waktu Shalat ") ?: "—",
@@ -1408,8 +1446,9 @@ private fun NextPrayerHero(
                         Text(
                             title,
                             color = Color.White,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 36.sp,
+                            fontFamily = SerifFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 34.sp,
                             lineHeight = 40.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1419,9 +1458,10 @@ private fun NextPrayerHero(
                     Text(
                         nextWajib?.let { Formatters.time(it.triggerMillis, tz) } ?: "--:--",
                         color = GoldLight,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 30.sp,
-                        lineHeight = 34.sp,
+                        fontFamily = SerifFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 27.sp,
+                        lineHeight = 32.sp,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1459,18 +1499,18 @@ private fun NextPrayerHero(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(12.dp)
+                        .height(3.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
+                        .background(Color.White.copy(alpha = 0.18f))
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(animatedProgress)
-                            .height(12.dp)
+                            .height(3.dp)
                             .clip(CircleShape)
                             .background(GoldLight)
                     )
@@ -1499,8 +1539,10 @@ private fun NextPrayerHero(
                             Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            GameArt(
-                                resId = R.drawable.game_sparkles,
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = GoldLight,
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(Modifier.width(7.dp))
@@ -1515,66 +1557,6 @@ private fun NextPrayerHero(
                     }
                 }
 
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuestTile(
-    art: Int,
-    label: String,
-    value: String,
-    fraction: Float,
-    accent: Color,
-    modifier: Modifier = Modifier,
-) {
-    val animated by animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 700),
-        label = "questTile",
-    )
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = accent.copy(alpha = 0.07f),
-        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.20f)),
-        tonalElevation = 0.dp,
-    ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GameArt(
-                    resId = art,
-                    modifier = Modifier.size(28.dp),
-                )
-                Spacer(Modifier.width(7.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        color = accent,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Box(
-                Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                if (animated > 0f) {
-                    Box(
-                        Modifier.fillMaxWidth(animated).height(8.dp).clip(CircleShape)
-                            .background(accent)
-                    )
-                }
             }
         }
     }
@@ -1602,7 +1584,7 @@ private fun LevelProgressBar(totalXp: Int, levelInfo: LevelInfo) {
                     Text(
                         "Lv ${levelInfo.level} • ${levelInfo.title}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1612,19 +1594,19 @@ private fun LevelProgressBar(totalXp: Int, levelInfo: LevelInfo) {
                     Text(
                         "$totalXp XP",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.weight(1f).height(10.dp).clip(CircleShape)
+                        Modifier.weight(1f).height(6.dp).clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Box(
                             Modifier.fillMaxWidth(animated.coerceAtLeast(0.02f))
-                                .height(10.dp).clip(CircleShape)
+                                .height(6.dp).clip(CircleShape)
                                 .background(Mango)
                         )
                     }
@@ -1636,7 +1618,7 @@ private fun LevelProgressBar(totalXp: Int, levelInfo: LevelInfo) {
                             "MAX"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1651,14 +1633,10 @@ private fun DailyMissionCard(
     amalanDone: Int,
     amalanTotal: Int,
     doneKinds: Set<PrayerKind>,
-    totalXp: Int,
-    levelInfo: LevelInfo,
     mosqueNames: Map<PrayerKind, String?>,
     xpByKind: Map<PrayerKind, Int>,
     mosqueChecking: Boolean,
     onMosqueCheck: () -> Unit,
-    week: List<DayProgress>,
-    streak: Int,
     isFriday: Boolean,
     now: Long,
     times: List<Pair<PrayerKind, Long>>,
@@ -1681,69 +1659,38 @@ private fun DailyMissionCard(
         completedCount > 0 -> "Satu langkah nyata."
         else -> "Mulai dari satu shalat."
     }
-    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+    // Kartu ini kini murni jadwal: judul, ringkasan capaian, lima waktu,
+    // lalu tombol masjid. Ubin misi, level, dan strip pekan dipindah ke
+    // ProgressSection + DailyQuestCard di bawah.
+    ChunkyCard(contentPadding = PaddingValues(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GameBadge(
-                resId = R.drawable.game_trophy,
-                size = 52.dp,
-                container = MangoSoft,
-                borderColor = Gold.copy(alpha = 0.45f),
-                contentDescription = "Piala progres hari ini",
-            )
-            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Misi hari ini",
+                    "Jadwal shalat hari ini",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "Pemain: dirimu • dunia nyata",
+                    "$completedCount dari ${ProgressStore.WAJIB.size} shalat tercatat" +
+                        if (amalanTotal > 0) " • $amalanDone amalan" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold,
                 )
             }
             ProgressRing(
                 progress = overall,
-                size = 66.dp,
-                strokeWidth = 8.dp,
+                size = 54.dp,
+                strokeWidth = 4.dp,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    GameArt(
-                        resId = if (overall >= 1f) R.drawable.game_trophy else R.drawable.game_target,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Text(
-                        "${(overall * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                Text(
+                    "${(overall * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuestTile(
-                art = R.drawable.game_mosque,
-                label = "Fardhu",
-                value = "$completedCount/${ProgressStore.WAJIB.size}",
-                fraction = completedCount / ProgressStore.WAJIB.size.toFloat(),
-                accent = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            QuestTile(
-                art = R.drawable.game_sparkles,
-                label = "Amalan",
-                value = "$amalanDone/$amalanTotal",
-                fraction = if (amalanTotal > 0) amalanDone / amalanTotal.toFloat() else 0f,
-                accent = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         AnimatedContent(
             targetState = message,
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
@@ -1753,11 +1700,10 @@ private fun DailyMissionCard(
                 text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
             )
         }
-        Spacer(Modifier.height(11.dp))
-        LevelProgressBar(totalXp = totalXp, levelInfo = levelInfo)
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             times.forEach { (kind, at) ->
                 val done = kind in doneKinds
@@ -1777,25 +1723,21 @@ private fun DailyMissionCard(
         }
         Spacer(Modifier.height(12.dp))
         ChunkyButton(
-            text = if (mosqueChecking) "Mencari masjid…" else "Cek masjid terdekat",
+            text = if (mosqueChecking) "Mencari masjid…" else "Saya di masjid sekarang",
             onClick = onMosqueCheck,
             icon = Icons.Filled.MyLocation,
             enabled = !mosqueChecking,
-            containerColor = MaterialTheme.colorScheme.tertiary,
-            contentColor = MaterialTheme.colorScheme.onTertiary,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
-            "Lokasi dibaca sekali • radius ±250 m",
+            "Lokasi dibaca sekali • radius ±250 m • masjid terdekat",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(12.dp))
-        WeekStrip(week = week, streak = streak)
         AnimatedVisibility(
             visible = completedCount >= ProgressStore.WAJIB.size,
             enter = fadeIn(tween(250)) + expandVertically(tween(250)),
@@ -1806,7 +1748,7 @@ private fun DailyMissionCard(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)),
                 ) {
                     Row(
                         Modifier.padding(12.dp),
@@ -1923,9 +1865,9 @@ private fun PrayerMissionRow(
         ) {
             GameBadge(
                 resId = prayerArt(kind),
-                container = accent.copy(alpha = if (done) 0.20f else 0.12f),
-                borderColor = accent.copy(alpha = 0.24f),
-                size = 42.dp,
+                container = MaterialTheme.colorScheme.surface,
+                borderColor = accent.copy(alpha = 0.28f),
+                size = 38.dp,
                 contentDescription = label,
             )
             Spacer(Modifier.width(10.dp))
@@ -1959,8 +1901,10 @@ private fun PrayerMissionRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         Formatters.time(at, tz),
-                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = SerifFont,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
@@ -1990,7 +1934,7 @@ private fun PrayerMissionRow(
                 checked = done,
                 enabled = available || done,
                 onClick = onClick,
-                size = 46.dp,
+                size = 42.dp,
             )
         }
     }
@@ -2025,7 +1969,7 @@ private fun WeekStrip(week: List<DayProgress>, streak: Int) {
                         style = MaterialTheme.typography.labelSmall,
                         color = if (day.isToday) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (day.isToday) FontWeight.Black else FontWeight.Bold,
+                        fontWeight = if (day.isToday) FontWeight.ExtraBold else FontWeight.Bold,
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -2057,7 +2001,7 @@ private fun WeekStrip(week: List<DayProgress>, streak: Int) {
                             Text(
                                 day.count.toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = when {
                                     day.count > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -2143,7 +2087,7 @@ private fun FlyGain(seed: Int, amount: Int) {
             Text(
                 "+$amount",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = BeeInk,
             )
         }
@@ -2169,21 +2113,21 @@ internal fun DailyQuestCard(
 ) {
     val xpDone = todayXp >= ProgressRules.QUEST_XP_TARGET
     val fardhuDone = fardhuCount >= ProgressRules.QUEST_FARDHU_TARGET
-    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+    ChunkyCard(contentPadding = PaddingValues(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GameBadge(
                 resId = R.drawable.game_target,
-                container = MacawBlue.copy(alpha = 0.14f),
-                borderColor = MacawBlue.copy(alpha = 0.35f),
-                size = 48.dp,
-                contentDescription = "Misi harian",
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                size = 44.dp,
+                contentDescription = "Langkah harian",
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Misi harian",
+                    "Langkah harian",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -2256,11 +2200,11 @@ private fun QuestRow(
             )
             Spacer(Modifier.height(4.dp))
             Box(
-                Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+                Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Box(
-                    Modifier.fillMaxWidth(progress.coerceIn(0.03f, 1f)).height(10.dp)
+                    Modifier.fillMaxWidth(progress.coerceIn(0.03f, 1f)).height(6.dp)
                         .clip(CircleShape).background(accent)
                 )
             }
@@ -2328,7 +2272,7 @@ internal fun StreakCalendar(
                                     )
                                     .then(
                                         if (cell == today) {
-                                            Modifier.border(2.dp, BeeGold, CircleShape)
+                                            Modifier.border(1.5.dp, Gold, CircleShape)
                                         } else {
                                             Modifier
                                         }
@@ -2398,29 +2342,28 @@ internal fun DalilHariIniCard(
     dalil: Dalil,
     onOpenDalil: () -> Unit,
 ) {
-    val content = MaterialTheme.colorScheme.onTertiaryContainer
+    val content = MaterialTheme.colorScheme.onSurface
     ChunkyCard(
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
-        shadowColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+        containerColor = MaterialTheme.colorScheme.surface,
+        borderColor = MaterialTheme.colorScheme.outlineVariant,
         onClick = onOpenDalil,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GameBadge(
                 resId = R.drawable.game_quran,
-                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
                 size = 44.dp,
                 contentDescription = "Dalil hari ini",
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     "DALIL HARI INI",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
-                    color = content.copy(alpha = 0.72f),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -2482,11 +2425,11 @@ private fun MonthlyGoalRow(monthlyAmalan: Int) {
         }
         Spacer(Modifier.height(6.dp))
         Box(
-            Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)
+            Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Box(
-                Modifier.fillMaxWidth(fraction.coerceAtLeast(0.03f)).height(10.dp)
+                Modifier.fillMaxWidth(fraction.coerceAtLeast(0.03f)).height(6.dp)
                     .clip(CircleShape).background(LeafGreen)
             )
         }
@@ -2558,11 +2501,11 @@ internal fun ChestCard(
         },
         borderColor = when {
             claimed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-            ready -> BeeGold
+            ready -> Gold.copy(alpha = 0.65f)
             else -> MaterialTheme.colorScheme.outlineVariant
         },
-        shadowColor = if (ready) BeeGold.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(14.dp),
+        shadowColor = if (ready) Gold.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
+        contentPadding = PaddingValues(16.dp),
         onClick = if (ready) onClaim else null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2582,7 +2525,7 @@ internal fun ChestCard(
                 Text(
                     "Peti permata harian",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -2650,7 +2593,7 @@ private fun AmalanCard(
                 Text(
                     "Amalan pendamping",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -2661,22 +2604,16 @@ private fun AmalanCard(
             }
             ProgressRing(
                 progress = fraction,
-                size = 56.dp,
-                strokeWidth = 6.dp,
+                size = 54.dp,
+                strokeWidth = 4.dp,
                 progressColor = MaterialTheme.colorScheme.secondary,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    GameArt(
-                        resId = R.drawable.game_target,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Text(
-                        "$doneCount/${items.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
+                Text(
+                    "$doneCount/${items.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
             }
         }
         if (focus != null) {
@@ -2739,7 +2676,7 @@ private fun PromisePanel(item: Amalan) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -2752,7 +2689,7 @@ private fun PromisePanel(item: Amalan) {
                 Text(
                     "Janji Allah & Rasul-Nya",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f),
                 )
@@ -2872,7 +2809,7 @@ private fun AmalanRow(
             Text(
                 "+${if (done && xp > 0) xp else item.xp} XP",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = if (available || done) accent else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
@@ -2933,8 +2870,8 @@ private fun QuickActions(
             label = "Sunnah",
             caption = "Rawatib & malam",
             art = R.drawable.game_mosque,
-            container = MaterialTheme.colorScheme.primaryContainer,
-            content = MaterialTheme.colorScheme.onPrimaryContainer,
+            container = MaterialTheme.colorScheme.surface,
+            content = MaterialTheme.colorScheme.onSurface,
             onClick = onOpenSunnah,
         )
         QuickTile(
@@ -2942,8 +2879,8 @@ private fun QuickActions(
             label = "Kiblat",
             caption = "Arah Ka'bah",
             art = R.drawable.game_target,
-            container = MaterialTheme.colorScheme.tertiaryContainer,
-            content = MaterialTheme.colorScheme.onTertiaryContainer,
+            container = MaterialTheme.colorScheme.surface,
+            content = MaterialTheme.colorScheme.onSurface,
             onClick = onOpenKiblat,
         )
         QuickTile(
@@ -2951,8 +2888,8 @@ private fun QuickActions(
             label = "Dalil",
             caption = "Qur'an & hadits",
             art = R.drawable.game_quran,
-            container = MaterialTheme.colorScheme.secondaryContainer,
-            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            container = MaterialTheme.colorScheme.surface,
+            content = MaterialTheme.colorScheme.onSurface,
             onClick = onOpenDalil,
         )
     }
@@ -2971,19 +2908,18 @@ private fun QuickTile(
     ChunkyCard(
         modifier = modifier,
         containerColor = container,
-        borderColor = content.copy(alpha = 0.20f),
-        shadowColor = content.copy(alpha = 0.18f),
-        contentPadding = PaddingValues(11.dp),
-        shape = RoundedCornerShape(20.dp),
+        borderColor = MaterialTheme.colorScheme.outlineVariant,
+        contentPadding = PaddingValues(14.dp),
+        shape = RoundedCornerShape(16.dp),
         onClick = onClick,
     ) {
         GameBadge(
             resId = art,
-            container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-            borderColor = content.copy(alpha = 0.20f),
+            container = MaterialTheme.colorScheme.surfaceVariant,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
             size = 38.dp,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(9.dp))
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,
@@ -3044,7 +2980,7 @@ private fun ScheduleCard(
                             kind.label,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
-                            fontWeight = if (isNext) FontWeight.Black else FontWeight.Bold,
+                            fontWeight = if (isNext) FontWeight.ExtraBold else FontWeight.Bold,
                             color = if (isNext) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -3115,7 +3051,7 @@ private fun ReminderRow(reminder: Reminder, tz: TimeZone, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
@@ -3207,7 +3143,7 @@ private fun ReminderDialog(reminder: Reminder, tz: TimeZone, onDismiss: () -> Un
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         icon = {
             IconMedallion(
                 icon,
