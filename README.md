@@ -380,6 +380,15 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
 
 ## Riwayat rilis
 
+- **v2.4.0** — struktur template **Fitness App** disesuaikan satu per satu ke semua fitur
+  (bahasa visual v2.3.0 dipertahankan): bilah bawah **BottomBarView** di ponsel dengan tombol
+  tengah gradien untuk cek masjid, app bar atas kartu putih radius 32dp, hero shalat berikutnya
+  ala **MediterraneanDietView** (dua baris berbilah warna + ring progres berisi sisa waktu),
+  strip jadwal horizontal **MealsListView** + header **TitleView**, progres pekan ala
+  **BodyMeasurementView** dan **GlassView** (grafik batang mingguan), kapsul gelombang
+  **WaveView** untuk capaian hari ini, kartu sunnah berikutnya ala **WorkoutView**, serta
+  pemilih kategori sunnah grid **AreaListView**; kartu aplikasi kini radius 8dp borderless
+  mengikuti kartu template. Tanpa perubahan hisab, alarm, jadwal, atau data.
 - **v2.3.0** — tema **persis template Fitness App** (mitesh77/Best-Flutter-UI-Templates)
   diterapkan di seluruh aplikasi Compose: latar biru-abu `#F2F3F8`, aksen `#00B6F0` dan biru tua
   `#2633C5`, font Roboto (sans bawaan) di semua teks, kartu putih tanpa border dengan bayangan
