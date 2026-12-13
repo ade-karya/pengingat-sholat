@@ -1891,44 +1891,44 @@ private fun NextPrayerHero(
         animationSpec = tween(durationMillis = 1000, easing = LinearEasing),
         label = "heroProgress",
     )
+    val nextKind = PrayerKind.entries.firstOrNull { kind ->
+        nextWajib?.id?.contains(kind.name.lowercase()) == true
+    } ?: PrayerKind.FAJR
+    val prepReminder = nextAny?.takeIf { it.kind == ReminderKind.PRE_WAJIB }
+    // Kartu ala MediterraneanDietView template Fitness App: putih, sudut
+    // kanan-atas besar (68dp), dua baris berbilah warna dengan lingkaran
+    // ilustrasi di kanan. Baris 1 = shalat wajib berikutnya, baris 2 =
+    // sunnah/persiapan berikutnya bila ada.
     ChunkyCard(
-        containerColor = BrandGreen,
-        borderColor = BrandGreenDark,
-        shadowColor = BrandGreenDeep,
-        contentPadding = PaddingValues(20.dp),
+        shape = RoundedCornerShape(
+            topStart = 8.dp,
+            bottomStart = 8.dp,
+            bottomEnd = 8.dp,
+            topEnd = 68.dp,
+        ),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.06f),
-                    radius = size.width * 0.55f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, size.height * 0.02f),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(2.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF87A0E5).copy(alpha = 0.5f))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Shalat berikutnya",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                drawCircle(
-                    color = GoldLight.copy(alpha = 0.12f),
-                    radius = size.width * 0.20f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.94f),
-                )
-            }
-            Column {
+                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .width(26.dp)
-                            .height(2.dp)
-                            .clip(CircleShape)
-                            .background(GoldLight)
-                    )
-                    Spacer(Modifier.width(9.dp))
-                    Text(
-                        "SHOLAT BERIKUTNYA",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.72f),
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
+                    GameArt(resId = prayerArt(nextKind), modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(5.dp))
                     AnimatedContent(
                         targetState = nextWajib?.title?.removePrefix("Waktu Shalat ") ?: "—",
                         transitionSpec = {
@@ -1936,132 +1936,131 @@ private fun NextPrayerHero(
                                 (fadeOut(tween(180)) + slideOutVertically { -it / 4 })
                         },
                         label = "nextPrayerName",
-                        modifier = Modifier.weight(1f),
                     ) { title ->
                         Text(
                             title,
-                            color = Color.White,
-                            fontFamily = SerifFont,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            lineHeight = 40.sp,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         nextWajib?.let { Formatters.time(it.triggerMillis, tz) } ?: "--:--",
-                        color = GoldLight,
-                        fontFamily = SerifFont,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 27.sp,
-                        lineHeight = 32.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.13f),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.Schedule,
-                                contentDescription = null,
-                                tint = GoldLight,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                "dalam ${compactCountdown(nextWajib?.triggerMillis, now)}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    buildString {
+                        append("dalam ${compactCountdown(nextWajib?.triggerMillis, now)}")
+                        if (iqamahMillis != null) {
+                            append(" • Iqamah ${Formatters.time(iqamahMillis, tz)}")
                         }
-                    }
-                    if (nextAny != null && nextAny.kind == ReminderKind.PRE_WAJIB) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Persiapan ${Formatters.time(nextAny.triggerMillis, tz)}",
-                            color = Color(0xFFCDEBDA),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    if (iqamahMillis != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Iqamah ${Formatters.time(iqamahMillis, tz)}",
-                            color = Color(0xFFFFE9A8),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF87A0E5).copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                GameArt(resId = prayerArt(nextKind), modifier = Modifier.size(56.dp))
+            }
+        }
+        val secondRow = nextSunnah ?: prepReminder
+        if (secondRow != null) {
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(animatedProgress)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(GoldLight)
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        .width(2.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFFF56E98).copy(alpha = 0.5f))
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        Formatters.time(previousWajibMillis, tz),
-                        color = Color(0xFFCDEBDA),
-                        style = MaterialTheme.typography.labelSmall,
+                        if (secondRow.kind == ReminderKind.SUNNAH) "Sunnah berikutnya" else "Persiapan",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        nextWajib?.let { Formatters.time(it.triggerMillis, tz) } ?: "",
-                        color = Color(0xFFCDEBDA),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-
-                if (nextSunnah != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.10f),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = GoldLight,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                "${nextSunnah.title} • ${Formatters.time(nextSunnah.triggerMillis, tz)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFE8F5EE),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GameArt(resId = R.drawable.game_sparkles, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            secondRow.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            Formatters.time(secondRow.triggerMillis, tz),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp,
+                        )
                     }
                 }
-
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF56E98).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GameArt(resId = R.drawable.game_sparkles, modifier = Modifier.size(48.dp))
+                }
             }
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(animatedProgress)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                Formatters.time(previousWajibMillis, tz),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Text(
+                nextWajib?.let { Formatters.time(it.triggerMillis, tz) } ?: "",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }
