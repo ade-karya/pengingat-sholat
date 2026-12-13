@@ -2422,42 +2422,81 @@ private fun LevelProgressBar(totalXp: Int, levelInfo: LevelInfo) {
 
 /**
  * Kapsul vertikal ala WaterView + WaveView template: latar #E8EDFE,
- * gelombang sinus mengisi bagian bawah sebanding persentase, dan angka
- * persen di tengah. Dipakai untuk capaian hari ini di DailyMissionCard.
+ * dua lapis gelombang sinus gradien biru tua (belakang alpha 0.2-0.5,
+ * depan 0.4-1.0) mengisi bagian bawah sebanding persentase, dan angka
+ * persen ala template (angka besar + "%" kecil) di sepertiga atas.
+ * Warna teks menyesuaikan lapisan di belakangnya agar selalu terbaca.
+ * Dipakai untuk capaian hari ini di DailyMissionCard.
  */
 @Composable
 private fun WaveCapsule(percent: Int) {
-    val waveColor = MaterialTheme.colorScheme.primary
-    val trackColor = Color(0xFFE8EDFE)
+    val p = percent.coerceIn(0, 100)
     Box(
         Modifier
-            .width(52.dp)
-            .height(104.dp)
+            .width(56.dp)
+            .height(112.dp)
             .clip(CircleShape)
-            .background(trackColor),
-        contentAlignment = Alignment.Center,
+            .background(Color(0xFFE8EDFE)),
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val levelY = size.height * (1f - percent.coerceIn(0, 100) / 100f)
-            val path = androidx.compose.ui.graphics.Path()
-            path.moveTo(0f, size.height)
-            path.lineTo(0f, levelY)
-            var x = 0f
-            while (x < size.width) {
-                val waveY = levelY + sin(x / size.width * 2f * PI.toFloat()) * 4.dp.toPx()
-                path.lineTo(x, waveY)
-                x += 4.dp.toPx()
+            fun wavePath(fraction: Float, phase: Float, amplitudeDp: Float): androidx.compose.ui.graphics.Path {
+                val levelY = size.height * (1f - fraction)
+                val path = androidx.compose.ui.graphics.Path()
+                path.moveTo(0f, size.height)
+                path.lineTo(0f, levelY)
+                var x = 0f
+                while (x < size.width) {
+                    val waveY = levelY + sin(x / size.width * 2f * PI.toFloat() + phase) * amplitudeDp.dp.toPx()
+                    path.lineTo(x, waveY)
+                    x += 3.dp.toPx()
+                }
+                path.lineTo(size.width, size.height)
+                path.close()
+                return path
             }
-            path.lineTo(size.width, size.height)
-            path.close()
-            drawPath(path, color = waveColor.copy(alpha = 0.55f))
+            // Lapisan belakang: gradien biru tua alpha 0.2 -> 0.5
+            drawPath(
+                path = wavePath(((p - 8).coerceAtLeast(0)) / 100f, 1.1f, 5f),
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF2633C5).copy(alpha = 0.2f),
+                        Color(0xFF2633C5).copy(alpha = 0.5f),
+                    ),
+                ),
+            )
+            // Lapisan depan: gradien biru tua alpha 0.4 -> 1.0
+            drawPath(
+                path = wavePath(p / 100f, 0f, 3.5f),
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF2633C5).copy(alpha = 0.4f),
+                        Color(0xFF2633C5),
+                    ),
+                    start = androidx.compose.ui.geometry.Offset.Zero,
+                    end = androidx.compose.ui.geometry.Offset.Infinite,
+                ),
+            )
         }
-        Text(
-            "$percent%",
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.sp,
-            color = Color(0xFF2633C5),
-        )
+        Row(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 22.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                p.toString(),
+                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+                color = if (p >= 55) Color.White else Color(0xFF2633C5),
+            )
+            Text(
+                "%",
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                color = if (p >= 55) Color.White else Color(0xFF2633C5),
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
     }
 }
 
