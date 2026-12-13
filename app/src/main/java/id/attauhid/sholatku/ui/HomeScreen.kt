@@ -46,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -1747,10 +1748,21 @@ private fun HomeTopBar(
     autoLocation: Boolean,
     onOpenSettings: () -> Unit,
 ) {
-    // Sapaan ringkas: tanggal (Masehi + Hijriah) dan wilayah di kiri,
-    // tombol pengaturan di kanan. Lencana progres dipindah ke
-    // ProgressSection di bagian bawah agar sapaan tetap tenang.
-    Row(verticalAlignment = Alignment.Top) {
+    // App bar template Fitness App: kartu putih mengambang dengan radius
+    // besar hanya di sudut bawah-kiri (32dp) dan bayangan lembut; tanggal
+    // (Masehi + Hijriah) dan wilayah di kiri, tombol pengaturan di kanan.
+    // Lencana progres dipindah ke ProgressSection di bagian bawah.
+    Surface(
+        shape = RoundedCornerShape(bottomStart = 32.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 6.dp,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+    Row(
+        Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(
                 "Assalamu’alaikum",
@@ -1758,13 +1770,22 @@ private fun HomeTopBar(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(3.dp))
-            Text(
-                "${Formatters.dateLong(dayStart, tz)} • $hijri",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.CalendarToday,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "${Formatters.dateLong(dayStart, tz)} • $hijri",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val flag = countryFlag(countryCode)
@@ -1817,6 +1838,7 @@ private fun HomeTopBar(
                 )
             }
         }
+    }
     }
 }
 
