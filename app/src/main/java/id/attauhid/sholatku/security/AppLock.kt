@@ -17,7 +17,8 @@ object AppLock {
     enum class Availability { SUCCESS, NO_HARDWARE, HW_UNAVAILABLE, NONE_ENROLLED, UNSUPPORTED }
 
     fun availability(context: Context): Availability {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return Availability.UNSUPPORTED
+        // BiometricManager baru ada di API 29; di bawahnya fitur tidak tersedia.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return Availability.UNSUPPORTED
         val bm = context.getSystemService(BiometricManager::class.java) ?: return Availability.NO_HARDWARE
         return try {
             val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

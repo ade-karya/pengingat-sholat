@@ -380,6 +380,23 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
 
 ## Riwayat rilis
 
+- **v2.1.0** — penyatuan semua rilis & worktree lokal ke satu aplikasi: tampilan editorial
+  “Zamrud Senja” (palet zamrud–kuningan, tipografi serif, kartu garis rambut, bilah navigasi
+  melayang, Beranda ditata ulang) di atas seluruh fitur v2.0.0 (integritas Fase 1–4, perilaku
+  v1.5.0/v1.6.0), ditambah tiga gelombang dari worktree sampingan: (1) perbaikan regresi —
+  permata terbuang tidak kembali, satu pintu pencatatan manual/masjid dengan multiplier Jumat,
+  alarm yatim dibuang & alarm lama dibatalkan bersih, izin “Selalu” via Pengaturan aplikasi,
+  aritmetika hari zona-waktu/DST; (2) perangkat & keandalan — rekaman adzan opt-in (foreground
+  service + layar penuh, berkas bawaan CC0/pilihan sendiri), Pusat Keandalan Alarm + tes alarm,
+  Mode Khusyuk, kunci biometrik opt-in, pola getar pilihan, tasbih digital, Layar Imam, mode
+  kiblat Matahari, widget Jadwal Hari Ini + ubin QS (termasuk Senter); (3) fitur canyon —
+  aksi notifikasi Sudah/Tunda/Hentikan, kanal terpisah per jenis, qadha & yang terlewat,
+  offset masjid ±15 mnt & iqamah, koreksi Hijriah ±2, lintang tinggi, kartu Jumat Berkah &
+  Ramadhan (imsak/iftar, Lailatul Qadr, tadarus), kalender puasa sunnah 30 hari, jadwal
+  bulanan, onboarding, Tempat Tersimpan, cadangan JSON, mode fokus/kurangi animasi, skala
+  teks & kontras tinggi. Adzan memakai satu implementasi MediaPlayer (worktree tidy) yang juga
+  menghormati mode bunyi canyon (Mati/Subuh saja/Semua wajib); kanal wajib tetap berbunyi-bawaan
+  agar pengingat tidak senyap saat adzan mati.
 - **v2.0.0** — gabungan fitur perilaku v1.5.0/v1.6.0 dari `main` dan integritas ibadah Fase 1–4.
   Fase 4 dirombak khusus Spark/gratis di proyek **`riau-education`**: tanda terima
   kini log berantai-hash langsung di Firestore dari aplikasi (rules gabungan: aturan existing
@@ -400,7 +417,7 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
   (tasbih 33 & tilawah Al-Ikhlas) dan tawaran amalan lanjutan sesudah fardhu, satu fokus pekan ini
   dengan versi 2 menit tiap amalan, muhasabah malam satu pertanyaan + kartu comeback tanpa rasa
   bersalah, dan dalil kontekstual mengikuti waktu hari. Tanpa akun/backend/izin baru; semua data lokal.
-- **Perbaikan berikutnya (belum dirilis)** — permata terbuang tidak lagi kembali setelah aplikasi ditutup;
+- **Perbaikan yang ikut di v2.1.0** — permata terbuang tidak lagi kembali setelah aplikasi ditutup;
   deteksi masjid otomatis mencatat XP **dan** permata lewat jalur yang sama dengan pencatatan manual
   (termasuk multiplier Jumat ×2 untuk permata dari XP shalat/amalan, bonus harian, dan peti);
   alarm lama benar-benar dibatalkan saat jadwal berubah dan pengingat persiapan ikut dibersihkan;
