@@ -90,6 +90,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -1717,9 +1718,12 @@ private fun surgaRewardArt(id: String): Int = when (id) {
 }
 
 /**
- * Bagian progres yang dikumpulkan di satu tempat tenang di bawah jadwal:
- * rangkaian, XP, dan permata (dulu menumpuk di sapaan atas), level, dan
- * strip pekan dibawahnya. Ketuk lencana untuk detail rangkaian & kalender.
+ * Bagian progres di bawah jadwal, disusun mengikuti dua kartu template
+ * Fitness App: BodyMeasurementView (kartu putih sudut kanan-atas 68dp,
+ * angka besar di kiri, info kecil di kanan, divider, tiga kolom nilai di
+ * bawah) dan GlassView (kartu periwinkle #D7E0F9 dengan gambar menonjol
+ * di kiri-atas) yang kini memuat grafik batang pekan ini. Semua angka
+ * adalah penanda progres aplikasi, bukan pahala.
  */
 @Composable
 private fun ProgressSection(
@@ -1730,27 +1734,235 @@ private fun ProgressSection(
     week: List<DayProgress>,
     onStreakClick: () -> Unit,
 ) {
-    ChunkyCard {
-        SectionTitle(
-            title = "Progres pekan ini",
-            subtitle = "Rangkaian, level, dan permata — penanda progres aplikasi, bukan pahala.",
-        )
-        Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+    val todayProgress = week.lastOrNull { it.isToday }
+    val fardhuToday = todayProgress?.count ?: 0
+    val amalanToday = todayProgress?.amalanCount ?: 0
+    val fardhuWeek = week.sumOf { it.count }
+    val amalanWeek = week.sumOf { it.amalanCount }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // BodyMeasurementView: fardhu hari ini sebagai "weight" besar.
+        ChunkyCard(
+            shape = RoundedCornerShape(
+                topStart = 8.dp,
+                bottomStart = 8.dp,
+                bottomEnd = 8.dp,
+                topEnd = 68.dp,
+            ),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
         ) {
-            StreakBadge(days = streak, onClick = onStreakClick)
-            XpBadge(xp = xp, onClick = onStreakClick)
-            GemsBadge(gems = gems, onClick = onStreakClick)
+            Column {
+                Text(
+                    "Fardhu hari ini",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 16.sp,
+                    letterSpacing = (-0.1).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onStreakClick),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            fardhuToday.toString(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 32.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+                        )
+                        Text(
+                            "/5",
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 18.sp,
+                            letterSpacing = (-0.2).sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (streak > 0) "Rangkaian $streak hari" else "Belum berangkaian",
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Lv ${levelInfo.level} • $xp XP • $gems permata",
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    MeasurementStat(
+                        value = amalanToday.toString(),
+                        label = "Amalan hari ini",
+                        modifier = Modifier.weight(1f),
+                        alignment = Alignment.Start,
+                    )
+                    MeasurementStat(
+                        value = "$fardhuWeek/35",
+                        label = "Fardhu pekan ini",
+                        modifier = Modifier.weight(1f),
+                        alignment = Alignment.CenterHorizontally,
+                    )
+                    MeasurementStat(
+                        value = amalanWeek.toString(),
+                        label = "Amalan pekan ini",
+                        modifier = Modifier.weight(1f),
+                        alignment = Alignment.End,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                LevelProgressBar(totalXp = xp, levelInfo = levelInfo)
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        LevelProgressBar(totalXp = xp, levelInfo = levelInfo)
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(12.dp))
-        WeekStrip(week = week, streak = streak)
+
+        // GlassView: kartu periwinkle dengan gambar menonjol, berisi
+        // grafik batang fardhu per hari pekan ini.
+        WeeklyGlassCard(
+            week = week,
+            fardhuWeek = fardhuWeek,
+            amalanWeek = amalanWeek,
+            streak = streak,
+        )
+    }
+}
+
+@Composable
+private fun MeasurementStat(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
+    Column(modifier, horizontalAlignment = alignment) {
+        Text(
+            value,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            letterSpacing = (-0.2).sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            label,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun WeeklyGlassCard(
+    week: List<DayProgress>,
+    fardhuWeek: Int,
+    amalanWeek: Int,
+    streak: Int,
+) {
+    val lightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val cardColor = if (lightBg) Color(0xFFD7E0F9) else MaterialTheme.colorScheme.tertiaryContainer
+    val textColor = if (lightBg) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+    }
+    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(cardColor)
+                .padding(start = 68.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        ) {
+            Text(
+                buildString {
+                    append("$fardhuWeek dari 35 fardhu pekan ini")
+                    if (amalanWeek > 0) append(" • $amalanWeek amalan")
+                    append(if (streak > 0) " • rangkaian $streak hari." else ".")
+                    append(" Penanda progres aplikasi, bukan pahala.")
+                },
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                color = textColor,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().height(64.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                week.forEach { day ->
+                    val fraction = (day.count.coerceIn(0, 5) / 5f).coerceAtLeast(0.08f)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(fraction)
+                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                            .background(
+                                when {
+                                    day.isToday -> MaterialTheme.colorScheme.primary
+                                    day.count >= 5 -> Color(0xFF87A0E5)
+                                    day.count > 0 -> Color(0xFF87A0E5).copy(alpha = 0.55f)
+                                    else -> Color(0xFF87A0E5).copy(alpha = 0.25f)
+                                }
+                            ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                week.forEach { day ->
+                    Text(
+                        day.label.take(3),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (day.isToday) FontWeight.ExtraBold else FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = if (day.isToday) MaterialTheme.colorScheme.primary else textColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        GameArt(
+            resId = R.drawable.game_medal,
+            modifier = Modifier.padding(top = (-12).dp).size(80.dp),
+            contentDescription = "Ringkasan pekan ini",
+        )
     }
 }
 
@@ -2476,121 +2688,6 @@ private fun PrayerMissionRow(
             )
         }
     }
-}
-
-@Composable
-private fun WeekStrip(week: List<DayProgress>, streak: Int) {
-    val fardhuSum = week.sumOf { it.count }
-    val amalanSum = week.sumOf { it.amalanCount }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GameArt(
-                resId = R.drawable.game_fire,
-                modifier = Modifier.size(18.dp),
-                contentDescription = "Rangkaian ibadah",
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                if (streak > 0) "Rangkaian $streak hari" else "Pekan ini",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            week.forEach { day ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        day.label.take(3),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (day.isToday) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (day.isToday) FontWeight.ExtraBold else FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    day.count >= 5 -> MaterialTheme.colorScheme.primary
-                                    day.count > 0 -> MaterialTheme.colorScheme.primaryContainer
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            )
-                            .then(
-                                if (day.isToday) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                } else Modifier
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (day.count >= 5) {
-                            GameArt(
-                                resId = R.drawable.game_medal,
-                                modifier = Modifier.size(21.dp),
-                                contentDescription = "Fardhu lengkap",
-                            )
-                        } else {
-                            Text(
-                                day.count.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = when {
-                                    day.count > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        MiniDayBar(active = day.count > 0, color = MaterialTheme.colorScheme.primary)
-                        MiniDayBar(active = day.amalanCount > 0, color = MaterialTheme.colorScheme.secondary)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GameArt(
-                resId = R.drawable.game_medal,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                "$fardhuSum/35 fardhu",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(12.dp))
-            GameArt(
-                resId = R.drawable.game_sparkles,
-                modifier = Modifier.size(13.dp),
-            )
-            Spacer(Modifier.width(3.dp))
-            Text(
-                "$amalanSum amalan",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniDayBar(active: Boolean, color: Color) {
-    Box(
-        Modifier
-            .width(11.dp)
-            .height(4.dp)
-            .clip(CircleShape)
-            .background(if (active) color else MaterialTheme.colorScheme.surfaceVariant)
-    )
 }
 
 @Composable
