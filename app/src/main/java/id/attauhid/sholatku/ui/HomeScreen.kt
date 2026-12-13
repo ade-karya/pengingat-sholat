@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.data.Amalan
@@ -166,10 +168,12 @@ fun HomeScreen(
     val dayStart = ScheduleBuilder.dayStartMillis(now, store)
     val dayKey = ProgressStore.dayKey(dayStart, tz)
     val times = remember(trigger, dayStart) { store.prayerTimesFor(dayStart) }
-    val yesterdayIsha = remember(trigger, dayStart) { store.prayerTimesFor(dayStart - 86_400_000L).isha }
+    val yesterdayIsha = remember(trigger, dayStart) {
+        store.prayerTimesFor(ScheduleBuilder.addDaysMillis(dayStart, -1, tz)).isha
+    }
     val reminders = remember(trigger, dayStart) { ScheduleBuilder.buildForDay(store, dayStart) }
     val tomorrowReminders = remember(trigger, dayStart) {
-        ScheduleBuilder.buildForDay(store, dayStart + 86_400_000L)
+        ScheduleBuilder.buildForDay(store, ScheduleBuilder.addDaysMillis(dayStart, 1, tz))
     }
     val allTodayTomorrow = reminders + tomorrowReminders
     val nextWajib = allTodayTomorrow.firstOrNull { it.kind == ReminderKind.WAJIB && it.triggerMillis > now }
@@ -181,6 +185,7 @@ fun HomeScreen(
     val isFriday = Calendar.getInstance(tz).apply { timeInMillis = dayStart }
         .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     val canExact = exactAlarmAllowed(context)
+    val notificationsEnabled = notificationsEnabled(context)
     val hasLocation = hasLocationPermission(context)
     val completedCount = progress.completedCount(dayKey)
     val doneKinds = ProgressStore.WAJIB.filter { progress.isDone(dayKey, it) }.toSet()
@@ -205,8 +210,8 @@ fun HomeScreen(
     var showStreakInfo by remember { mutableStateOf(false) }
     var showAkhirat by rememberSaveable { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
-    var flySeed by remember { mutableStateOf(0) }
-    var flyAmount by remember { mutableStateOf(0) }
+    var flySeed by remember { mutableIntStateOf(0) }
+    var flyAmount by remember { mutableIntStateOf(0) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
 
@@ -234,25 +239,20 @@ fun HomeScreen(
                 positive = false,
             )
         } else {
-            progress.markDone(dayKey, kind)
-            val gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MANUAL)
-            val gemsGained = progress.syncGemsFromXp(
-                dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
-            )
-            if (gemsGained > 0) {
-                flyAmount = gemsGained
+            val reward = progress.recordPrayer(dayKey, kind, ProgressStore.XP_MANUAL)
+            if (reward.gemsGained > 0) {
+                flyAmount = reward.gemsGained
                 flySeed++
             }
             val nowComplete = progress.completedCount(dayKey)
             if (nowComplete > wasComplete) {
-                val celebrated = progress.celebrateIfComplete(dayKey)
-                if (celebrated) celebrateKey++
+                if (reward.celebratedNow) celebrateKey++
                 feedback = Feedback(
                     buildString {
                         append("Alhamdulillah, ${labelFor(kind, isFriday)} tercatat.")
-                        if (gained > 0) append(" +$gained XP.")
-                        if (gemsGained > 0) append(" +$gemsGained permata.")
-                        if (celebrated) append(" Bonus lengkap +${ProgressStore.XP_DAILY_BONUS} XP!")
+                        if (reward.xpGained > 0) append(" +${reward.xpGained} XP.")
+                        if (reward.gemsGained > 0) append(" +${reward.gemsGained} permata.")
+                        if (reward.celebratedNow) append(" Termasuk bonus lengkap hari ini.")
                     }
                 )
             }
@@ -274,13 +274,9 @@ fun HomeScreen(
                 positive = false,
             )
         } else {
-            progress.markAmalanDone(dayKey, item.id)
-            val gained = progress.awardAmalanXp(dayKey, item.id, item.xp)
-            val gemsGained = progress.syncGemsFromXp(
-                dayKey, item.id, progress.xpForAmalan(dayKey, item.id), if (isFriday) 2 else 1
-            )
-            if (gemsGained > 0) {
-                flyAmount = gemsGained
+            val reward = progress.recordAmalan(dayKey, item.id, item.xp)
+            if (reward.gemsGained > 0) {
+                flyAmount = reward.gemsGained
                 flySeed++
             }
             val nowDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
@@ -291,8 +287,8 @@ fun HomeScreen(
             feedback = Feedback(
                 buildString {
                     append("Alhamdulillah, ${item.title} tercatat.")
-                    if (gained > 0) append(" +$gained XP.")
-                    if (gemsGained > 0) append(" +$gemsGained permata.")
+                    if (reward.xpGained > 0) append(" +${reward.xpGained} XP.")
+                    if (reward.gemsGained > 0) append(" +${reward.gemsGained} permata.")
                     if (allAmalan) append(" Semua amalan hari ini lengkap.")
                 }
             )
@@ -325,18 +321,17 @@ fun HomeScreen(
         mosqueChecking = true
         feedback = Feedback("Mencari lokasi dan masjid terdekat…")
         scope.launch {
+            // MosqueCheck mencatat lewat instance ProgressStore yang sama dan
+            // sudah menyertakan permata (termasuk multiplier Jumat) pada hasil.
             val result = MosqueCheck.checkNow(context, kind, dayStart)
             mosqueChecking = false
             if (result.celebratedNow) celebrateKey++
-            val gemsGained = progress.syncGemsFromXp(
-                dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
-            )
-            if (gemsGained > 0) {
-                flyAmount = gemsGained
+            if (result.gemsGained > 0) {
+                flyAmount = result.gemsGained
                 flySeed++
             }
             feedback = Feedback(
-                if (gemsGained > 0) "${result.message} +$gemsGained permata." else result.message,
+                result.message,
                 positive = result.atMosque || result.xpGained > 0,
             )
         }
@@ -399,6 +394,19 @@ fun HomeScreen(
                                         .setData(Uri.parse("package:${context.packageName}"))
                                 )
                             }
+                        }
+                    )
+                }
+            }
+
+            if (!notificationsEnabled) {
+                item {
+                    NotificationPermissionBanner(
+                        onOpen = {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                            )
                         }
                     )
                 }
@@ -3199,6 +3207,46 @@ private fun ExactAlarmBanner(onOpen: () -> Unit) {
 }
 
 @Composable
+private fun NotificationPermissionBanner(onOpen: () -> Unit) {
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+        shadowColor = MaterialTheme.colorScheme.error.copy(alpha = 0.22f),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(
+                Icons.Filled.NotificationsOff,
+                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                tint = MaterialTheme.colorScheme.error,
+                size = 40.dp,
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Notifikasi nonaktif",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    "Pengingat waktu shalat tidak akan tampil. Aktifkan notifikasi untuk aplikasi ini.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SoftPill(
+                "Buka",
+                onClick = onOpen,
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+                borderColor = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ReminderDialog(reminder: Reminder, tz: TimeZone, onDismiss: () -> Unit) {
     val icon = when (reminder.kind) {
         ReminderKind.WAJIB -> Icons.Filled.Mosque
@@ -3240,6 +3288,9 @@ private fun ReminderDialog(reminder: Reminder, tz: TimeZone, onDismiss: () -> Un
         confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
     )
 }
+
+private fun notificationsEnabled(context: android.content.Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
 
 private fun exactAlarmAllowed(context: android.content.Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true

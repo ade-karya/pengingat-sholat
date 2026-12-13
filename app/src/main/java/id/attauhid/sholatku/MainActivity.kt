@@ -1,8 +1,11 @@
 package id.attauhid.sholatku
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings as AndroidSettings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -84,7 +87,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         store = SettingsStore(this)
-        progress = ProgressStore(this)
+        progress = ProgressStore.get(this)
         AlarmScheduler.ensureChannel(this)
         setContent {
             PengingatSholatTheme {
@@ -147,6 +150,19 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     var gpsMessage by remember { mutableStateOf<String?>(null) }
     var pendingBackgroundAfterForeground by remember { mutableStateOf(false) }
 
+    // Android 11+ tidak lagi menampilkan dialog permission untuk
+    // ACCESS_BACKGROUND_LOCATION; satu-satunya jalur adalah Pengaturan aplikasi.
+    fun openBackgroundLocationSettings() {
+        gpsMessage = "Di Android 11 ke atas, izin lokasi “Selalu” hanya bisa diberikan di " +
+            "Pengaturan aplikasi. Aktifkan “Izinkan selalu”, lalu kembali ke aplikasi."
+        runCatching {
+            context.startActivity(
+                Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+            )
+        }
+    }
+
     // Izin lokasi latar belakang (Android 10+): hanya diminta sesudah izin
     // foreground diberikan, untuk deteksi masjid pada waktu shalat wajib.
     val backgroundLocationLauncher = rememberLauncherForActivityResult(
@@ -155,7 +171,7 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
         gpsMessage = if (granted) {
             "Izin “selalu” diberikan. Deteksi masjid akan membaca lokasi pada rentang waktu shalat wajib hingga Ba'diyah selesai."
         } else if (store.mosqueCheckEnabled) {
-            "Izin “selalu” belum diberikan. Deteksi masjid hanya berjalan bila aplikasi sedang dibuka; izinkan “Selalu” agar berjalan pada jam shalat."
+            "Izin “selalu” belum diberikan. Deteksi masjid pada jam shalat memerlukan izin “Selalu” agar berjalan dari latar belakang."
         } else {
             "Izin lokasi latar belakang belum diberikan."
         }
@@ -177,7 +193,11 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
                 !LocationAutoRefresh.hasBackgroundLocationPermission(context)
             ) {
                 pendingBackgroundAfterForeground = false
-                backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    openBackgroundLocationSettings()
+                } else {
+                    backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
             } else {
                 pendingBackgroundAfterForeground = false
             }
@@ -200,6 +220,9 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
             !LocationAutoRefresh.hasLocationPermission(context) -> {
                 pendingBackgroundAfterForeground = true
                 requestGps()
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                openBackgroundLocationSettings()
             }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
                 backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)

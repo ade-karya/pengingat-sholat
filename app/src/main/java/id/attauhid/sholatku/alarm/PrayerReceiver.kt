@@ -62,6 +62,16 @@ class PrayerReceiver : BroadcastReceiver() {
         AlarmScheduler.ensureChannel(context)
         val store = SettingsStore(context)
 
+        // Alarm yatim dari pengaturan lama (kota/metode/ikhtiyat/pre-reminder
+        // berubah, atau jadwal sebelum perbaikan pembatalan) tidak boleh
+        // berbunyi: hanya tampilkan bila ID dan jam pemicunya masih persis
+        // sama dengan jadwal yang dibangun dari pengaturan terkini.
+        if (!isCurrentReminder(store, id, trigger)) {
+            AlarmScheduler.scheduleAll(context, store)
+            PrayerWidgetProvider.updateAll(context)
+            return
+        }
+
         val openIntent = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).apply {
@@ -114,5 +124,17 @@ class PrayerReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    private fun isCurrentReminder(store: SettingsStore, id: String, trigger: Long): Boolean {
+        val candidates = listOf(-1, 0, 1).flatMap { offset ->
+            runCatching {
+                ScheduleBuilder.buildForDay(
+                    store,
+                    ScheduleBuilder.addDaysMillis(trigger, offset, store.timeZone),
+                )
+            }.getOrDefault(emptyList())
+        }
+        return candidates.any { (it.id == id || it.legacyId == id) && it.triggerMillis == trigger }
     }
 }

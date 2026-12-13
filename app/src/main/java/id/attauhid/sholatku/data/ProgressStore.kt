@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import java.text.SimpleDateFormat
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
@@ -19,6 +20,21 @@ data class DayProgress(
     val count: Int,
     val amalanCount: Int,
     val isToday: Boolean,
+)
+
+/** Hasil pencatatan satu shalat wajib (dipakai jalur manual maupun deteksi masjid). */
+data class PrayerReward(
+    /** Tambahan XP pemeriksaan ini, termasuk bonus 5/5 bila baru lengkap. */
+    val xpGained: Int,
+    /** Tambahan permata dari XP shalat ini (+ permata bonus harian bila baru lengkap). */
+    val gemsGained: Int,
+    val celebratedNow: Boolean,
+)
+
+/** Hasil pencatatan satu amalan pendamping. */
+data class AmalanReward(
+    val xpGained: Int,
+    val gemsGained: Int,
 )
 
 /**
@@ -48,38 +64,17 @@ class ProgressStore(context: Context) {
         private set
 
     init {
-        prefs.all.forEach { (key, value) ->
-            when {
-                key.startsWith(DONE_PREFIX) -> if (value == true) {
-                    done[key.removePrefix(DONE_PREFIX)] = true
-                }
-                key.startsWith(CELEBRATED_PREFIX) -> if (value == true) {
-                    celebrated[key.removePrefix(CELEBRATED_PREFIX)] = true
-                }
-                key.startsWith(XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
-                    xpByKey[key.removePrefix(XP_PREFIX)] = it
-                }
-                key.startsWith(BONUS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
-                    dailyBonus[key.removePrefix(BONUS_PREFIX)] = it
-                }
-                key.startsWith(MOSQUE_PREFIX) -> (value as? String)?.takeIf { it.isNotBlank() }?.let {
-                    mosqueByKey[key.removePrefix(MOSQUE_PREFIX)] = it
-                }
-                key.startsWith(AMALAN_DONE_PREFIX) -> if (value == true) {
-                    amalanDone[key.removePrefix(AMALAN_DONE_PREFIX)] = true
-                }
-                key.startsWith(AMALAN_XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
-                    amalanXp[key.removePrefix(AMALAN_XP_PREFIX)] = it
-                }
-                key.startsWith(GEMS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
-                    gemsByKey[key.removePrefix(GEMS_PREFIX)] = it
-                }
-                key.startsWith(FROZEN_PREFIX) -> if (value == true) {
-                    frozenByKey[key.removePrefix(FROZEN_PREFIX)] = true
-                }
-                key == GEMS_SPENT_KEY -> (value as? Number)?.toInt()?.let { gemsSpent = it }
-            }
-        }
+        val loaded = loadState(prefs.all)
+        done.putAll(loaded.done)
+        celebrated.putAll(loaded.celebrated)
+        xpByKey.putAll(loaded.xpByKey)
+        dailyBonus.putAll(loaded.dailyBonus)
+        mosqueByKey.putAll(loaded.mosqueByKey)
+        amalanDone.putAll(loaded.amalanDone)
+        amalanXp.putAll(loaded.amalanXp)
+        gemsByKey.putAll(loaded.gemsByKey)
+        frozenByKey.putAll(loaded.frozenByKey)
+        gemsSpent = loaded.gemsSpent
     }
 
     fun isDone(dayKey: String, kind: PrayerKind): Boolean {
@@ -145,6 +140,7 @@ class ProgressStore(context: Context) {
             .remove(AMALAN_XP_PREFIX + k)
             .remove(GEMS_PREFIX + k)
             .apply()
+        reconcileGemsSpentAfterRemoval()
         revision++
     }
 
@@ -169,6 +165,7 @@ class ProgressStore(context: Context) {
             .remove(MOSQUE_PREFIX + k)
             .remove(GEMS_PREFIX + k)
             .apply()
+        reconcileGemsSpentAfterRemoval()
         revision++
     }
 
@@ -217,6 +214,23 @@ class ProgressStore(context: Context) {
         revision
         return (gemsByKey.values.sum() - gemsSpent).coerceAtLeast(0)
     }
+
+    /**
+     * Setelah permata satu kunci dihapus (undo/revoke), turunkan total
+     * pembelanjaan bila kini melebihi permata yang bertahan. Tanpa ini saldo
+     * bisa negatif secara tersembunyi: permata berikutnya tampak hilang karena
+     * menutup “utang” yang tidak pernah ditampilkan. Saldo tersedia setelah
+     * undo tidak pernah di bawah 0, dan pendapatan berikutnya langsung terlihat.
+     */
+    private fun reconcileGemsSpentAfterRemoval() {
+        val clamped = ProgressRules.clampedGemsSpent(gemsSpent, gemsByKey.values.sum())
+        if (clamped != gemsSpent) {
+            gemsSpent = clamped
+            prefs.edit().putInt(GEMS_SPENT_KEY, gemsSpent).apply()
+        }
+    }
+
+    private fun gemsMultiplierForDay(dayKey: String): Int = ProgressRules.gemsMultiplierForDay(dayKey)
 
     /** Kurangi saldo permata (mis. untuk membekukan rangkaian). */
     fun spendGems(points: Int): Boolean {
@@ -319,7 +333,7 @@ class ProgressStore(context: Context) {
     /** Buka peti harian: semua misi harian selesai dan belum diklaim hari ini. */
     fun claimChest(questsComplete: Boolean, dayKey: String): Int {
         if (!ProgressRules.canClaimChest(questsComplete, chestClaimed(dayKey))) return 0
-        return awardGems(dayKey, "chest", CHEST_GEMS)
+        return awardGems(dayKey, "chest", CHEST_GEMS * gemsMultiplierForDay(dayKey))
     }
 
     fun mosqueNameFor(dayKey: String, kind: PrayerKind): String? {
@@ -361,6 +375,7 @@ class ProgressStore(context: Context) {
         mosqueByKey.remove(k)
         gemsByKey.remove(k)
         prefs.edit().remove(XP_PREFIX + k).remove(MOSQUE_PREFIX + k).remove(GEMS_PREFIX + k).apply()
+        reconcileGemsSpentAfterRemoval()
         revision++
     }
 
@@ -375,19 +390,66 @@ class ProgressStore(context: Context) {
      */
     fun celebrateIfComplete(dayKey: String): Boolean {
         if (completedCount(dayKey) < WAJIB.size) return false
-        if (celebrated[dayKey] == true) return false
+        val targetDailyGems = ProgressRules.gemsForXp(XP_DAILY_BONUS) * gemsMultiplierForDay(dayKey)
+        if (celebrated[dayKey] == true) {
+            // Data lama yang bonus hariannya terlanjur tanpa multiplier Jumat
+            // dinaikkan sekali ke target yang benar (tidak pernah menurunkan).
+            val k = "$dayKey|daily"
+            val current = gemsByKey[k] ?: 0
+            if (dayKey in dailyBonus && targetDailyGems > current) {
+                gemsByKey[k] = targetDailyGems
+                prefs.edit().putInt(GEMS_PREFIX + k, targetDailyGems).apply()
+                revision++
+            }
+            return false
+        }
         celebrated[dayKey] = true
         val editor = prefs.edit().putBoolean(CELEBRATED_PREFIX + dayKey, true)
         if (dayKey !in dailyBonus) {
             dailyBonus[dayKey] = XP_DAILY_BONUS
-            val dailyGems = ProgressRules.gemsForXp(XP_DAILY_BONUS)
-            gemsByKey["$dayKey|daily"] = dailyGems
+            gemsByKey["$dayKey|daily"] = targetDailyGems
             editor.putInt(BONUS_PREFIX + dayKey, XP_DAILY_BONUS)
-                .putInt(GEMS_PREFIX + "$dayKey|daily", dailyGems)
+                .putInt(GEMS_PREFIX + "$dayKey|daily", targetDailyGems)
         }
         editor.apply()
         revision++
         return true
+    }
+
+    /**
+     * Satu pintu pencatatan shalat wajib: tandai selesai, beri XP, selaraskan
+     * permata (termasuk multiplier Jumat), lalu bonus 5/5. Dipakai jalur manual
+     * maupun deteksi masjid otomatis agar hasilnya selalu sama.
+     */
+    fun recordPrayer(
+        dayKey: String,
+        kind: PrayerKind,
+        points: Int,
+        mosqueName: String? = null,
+    ): PrayerReward {
+        markDone(dayKey, kind)
+        val prayerXp = awardXp(dayKey, kind, points, mosqueName)
+        val prayerGems = syncGemsFromXp(
+            dayKey, kind.name, xpFor(dayKey, kind), gemsMultiplierForDay(dayKey),
+        )
+        val dailyBefore = gemsForKey(dayKey, "daily")
+        val celebratedNow = celebrateIfComplete(dayKey)
+        val dailyGems = (gemsForKey(dayKey, "daily") - dailyBefore).coerceAtLeast(0)
+        return PrayerReward(
+            xpGained = prayerXp + if (celebratedNow) XP_DAILY_BONUS else 0,
+            gemsGained = prayerGems + dailyGems,
+            celebratedNow = celebratedNow,
+        )
+    }
+
+    /** Satu pintu pencatatan amalan pendamping: tandai selesai, beri XP, selaraskan permata. */
+    fun recordAmalan(dayKey: String, id: String, points: Int): AmalanReward {
+        markAmalanDone(dayKey, id)
+        val xpGained = awardAmalanXp(dayKey, id, points)
+        val gemsGained = syncGemsFromXp(
+            dayKey, id, xpForAmalan(dayKey, id), gemsMultiplierForDay(dayKey),
+        )
+        return AmalanReward(xpGained = xpGained, gemsGained = gemsGained)
     }
 
     fun streak(todayKey: String): Int {
@@ -425,6 +487,18 @@ class ProgressStore(context: Context) {
     private fun amalanKey(dayKey: String, id: String): String = "$dayKey|$id"
 
     companion object {
+        @Volatile
+        private var instance: ProgressStore? = null
+
+        /**
+         * Satu instance per proses. UI ([MainActivity]) dan latar belakang
+         * (deteksi masjid dari receiver) wajib berbagi instance yang sama;
+         * instance baru akan membaca snapshot lama dan menimpa XP/permata.
+         */
+        fun get(context: Context): ProgressStore = instance ?: synchronized(this) {
+            instance ?: ProgressStore(context.applicationContext).also { instance = it }
+        }
+
         val WAJIB = listOf(
             PrayerKind.FAJR,
             PrayerKind.DHUHR,
@@ -432,6 +506,83 @@ class ProgressStore(context: Context) {
             PrayerKind.MAGHRIB,
             PrayerKind.ISHA,
         )
+
+        /** Hasil uraian [SharedPreferences.all]; diuji langsung oleh unit test. */
+        internal data class LoadedState(
+            val done: Map<String, Boolean>,
+            val celebrated: Map<String, Boolean>,
+            val xpByKey: Map<String, Int>,
+            val dailyBonus: Map<String, Int>,
+            val mosqueByKey: Map<String, String>,
+            val amalanDone: Map<String, Boolean>,
+            val amalanXp: Map<String, Int>,
+            val gemsByKey: Map<String, Int>,
+            val frozenByKey: Map<String, Boolean>,
+            val gemsSpent: Int,
+        )
+
+        internal fun loadState(all: Map<String, Any?>): LoadedState {
+            val done = mutableMapOf<String, Boolean>()
+            val celebrated = mutableMapOf<String, Boolean>()
+            val xpByKey = mutableMapOf<String, Int>()
+            val dailyBonus = mutableMapOf<String, Int>()
+            val mosqueByKey = mutableMapOf<String, String>()
+            val amalanDone = mutableMapOf<String, Boolean>()
+            val amalanXp = mutableMapOf<String, Int>()
+            val gemsByKey = mutableMapOf<String, Int>()
+            val frozenByKey = mutableMapOf<String, Boolean>()
+            var gemsSpent = 0
+            all.forEach { (key, value) ->
+                when {
+                    // Kunci total pembelanjaan harus dicek SEBELUM prefix umum
+                    // "gems_": "gems_spent_total" juga diawali prefix itu, dan
+                    // bila dicek belakangan nilainya masuk gemsByKey sebagai
+                    // kunci "spent_total" sehingga permata terbuang kembali.
+                    key == GEMS_SPENT_KEY -> {
+                        gemsSpent = ((value as? Number)?.toInt() ?: 0).coerceAtLeast(0)
+                    }
+                    key.startsWith(DONE_PREFIX) -> if (value == true) {
+                        done[key.removePrefix(DONE_PREFIX)] = true
+                    }
+                    key.startsWith(CELEBRATED_PREFIX) -> if (value == true) {
+                        celebrated[key.removePrefix(CELEBRATED_PREFIX)] = true
+                    }
+                    key.startsWith(XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                        xpByKey[key.removePrefix(XP_PREFIX)] = it
+                    }
+                    key.startsWith(BONUS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                        dailyBonus[key.removePrefix(BONUS_PREFIX)] = it
+                    }
+                    key.startsWith(MOSQUE_PREFIX) -> (value as? String)?.takeIf { it.isNotBlank() }?.let {
+                        mosqueByKey[key.removePrefix(MOSQUE_PREFIX)] = it
+                    }
+                    key.startsWith(AMALAN_DONE_PREFIX) -> if (value == true) {
+                        amalanDone[key.removePrefix(AMALAN_DONE_PREFIX)] = true
+                    }
+                    key.startsWith(AMALAN_XP_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                        amalanXp[key.removePrefix(AMALAN_XP_PREFIX)] = it
+                    }
+                    key.startsWith(GEMS_PREFIX) -> (value as? Number)?.toInt()?.takeIf { it > 0 }?.let {
+                        gemsByKey[key.removePrefix(GEMS_PREFIX)] = it
+                    }
+                    key.startsWith(FROZEN_PREFIX) -> if (value == true) {
+                        frozenByKey[key.removePrefix(FROZEN_PREFIX)] = true
+                    }
+                }
+            }
+            return LoadedState(
+                done = done,
+                celebrated = celebrated,
+                xpByKey = xpByKey,
+                dailyBonus = dailyBonus,
+                mosqueByKey = mosqueByKey,
+                amalanDone = amalanDone,
+                amalanXp = amalanXp,
+                gemsByKey = gemsByKey,
+                frozenByKey = frozenByKey,
+                gemsSpent = gemsSpent,
+            )
+        }
 
         private const val DONE_PREFIX = "done_"
         private const val CELEBRATED_PREFIX = "celebrated_"
@@ -557,6 +708,20 @@ object ProgressRules {
 
     /** Permata dari XP satu kunci: 10 XP -> 2, 25 XP -> 5. */
     fun gemsForXp(xp: Int): Int = xp.coerceAtLeast(0) / 5
+
+    /** Multiplier permata Jumat ×2; hari lain (atau tanggal tak valid) ×1. */
+    fun gemsMultiplierForDay(dayKey: String): Int {
+        val date = runCatching { LocalDate.parse(dayKey) }.getOrNull() ?: return 1
+        return if (date.dayOfWeek == DayOfWeek.FRIDAY) 2 else 1
+    }
+
+    /**
+     * Total pembelanjaan sesudah satu sumber permata dihapus (undo): tidak
+     * boleh melebihi permata yang masih bertahan, agar saldo tidak negatif
+     * tersembunyi dan pendapatan berikutnya langsung menambah saldo.
+     */
+    fun clampedGemsSpent(spent: Int, earned: Int): Int =
+        spent.coerceAtLeast(0).coerceAtMost(earned.coerceAtLeast(0))
 
     /** Target misi harian: XP hari ini dan kelima shalat fardhu. */
     const val QUEST_XP_TARGET = 30

@@ -31,6 +31,8 @@ data class MosqueCheckResult(
     val alreadyDone: Boolean = false,
     /** Tambahan XP dari pemeriksaan ini (termasuk bonus 5/5 bila baru lengkap). */
     val xpGained: Int = 0,
+    /** Tambahan permata dari pemeriksaan ini (termasuk multiplier Jumat bila berlaku). */
+    val gemsGained: Int = 0,
     val celebratedNow: Boolean = false,
     val message: String,
 )
@@ -88,7 +90,6 @@ object MosqueCheck {
 
     private const val FIX_TIMEOUT_MS = 8_000L
     private const val LAST_KNOWN_FRESH_MS = 10 * 60_000L
-    private const val LAST_KNOWN_USABLE_MS = 30 * 60_000L
 
     fun prayerKindFromReminderId(reminderId: String): PrayerKind? {
         if (!reminderId.startsWith("wajib_")) return null
@@ -112,11 +113,12 @@ object MosqueCheck {
         if (!store.mosqueCheckEnabled) {
             return MosqueCheckResult(message = "Deteksi masjid saat shalat nonaktif.")
         }
-        if (!LocationAutoRefresh.hasLocationPermission(context) &&
-            !LocationAutoRefresh.hasBackgroundLocationPermission(context)
-        ) {
+        // Jalur otomatis berjalan dari receiver di latar belakang, jadi izin
+        // foreground saja tidak cukup: yang disyaratkan adalah izin “selalu”.
+        if (!LocationAutoRefresh.hasBackgroundLocationPermission(context)) {
             return MosqueCheckResult(
-                message = "Izin lokasi untuk deteksi masjid belum diberikan. Buka Pengaturan → Masjid & Nilai.",
+                message = "Izin lokasi “selalu” untuk deteksi masjid belum diberikan. " +
+                    "Buka Pengaturan → Masjid & Nilai lalu izinkan “Selalu”.",
             )
         }
         return check(context, store, kind, dayStartMillis)
@@ -162,20 +164,29 @@ object MosqueCheck {
             )
         }
 
-        val progress = ProgressStore(context)
+        // Instance bersama dengan UI: pencatatan dari latar belakang harus
+        // langsung terlihat dan tidak tertimpa dari snapshot lama.
+        val progress = ProgressStore.get(context)
         val dayKey = ProgressStore.dayKey(dayStartMillis, store.timeZone)
         val alreadyDone = progress.isDone(dayKey, kind)
-        progress.markDone(dayKey, kind)
-        var gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MOSQUE, nearest.name)
-        val celebrated = progress.celebrateIfComplete(dayKey)
-        if (celebrated) gained += ProgressStore.XP_DAILY_BONUS
+        val reward = progress.recordPrayer(dayKey, kind, ProgressStore.XP_MOSQUE, nearest.name)
+        val gained = reward.xpGained
+        val gems = reward.gemsGained
+        val celebrated = reward.celebratedNow
         PrayerWidgetProvider.updateAll(context)
 
+        val rewardText = buildString {
+            if (gained > 0) append("+$gained XP")
+            if (gems > 0) {
+                if (isNotEmpty()) append(", ")
+                append("+$gems permata")
+            }
+        }
         val message = when {
             gained > 0 && celebrated ->
-                "Masya Allah! $label di ${nearest.name} tercatat (+$gained XP, termasuk bonus lengkap hari ini)."
+                "Masya Allah! $label di ${nearest.name} tercatat ($rewardText, termasuk bonus lengkap hari ini)."
             gained > 0 ->
-                "Terdeteksi di ${nearest.name}. $label tercatat (+$gained XP)."
+                "Terdeteksi di ${nearest.name}. $label tercatat ($rewardText)."
             alreadyDone ->
                 "Anda sudah tercatat di ${nearest.name} untuk $label. Barakallahu lakum."
             else ->
@@ -187,6 +198,7 @@ object MosqueCheck {
             nearest = nearest,
             alreadyDone = alreadyDone,
             xpGained = gained,
+            gemsGained = gems,
             celebratedNow = celebrated,
             message = message,
         )
@@ -195,13 +207,14 @@ object MosqueCheck {
     private suspend fun obtainLocation(context: Context): Location? {
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val now = System.currentTimeMillis()
-        val lastKnown = LocationAutoRefresh.bestLastKnown(manager)
-            ?.takeIf { now - it.time in 0..LAST_KNOWN_USABLE_MS }
-        if (lastKnown != null && now - lastKnown.time <= LAST_KNOWN_FRESH_MS) {
-            return lastKnown
-        }
-        val fresh = LocationAutoRefresh.getSingleFix(manager, FIX_TIMEOUT_MS)
-        return fresh ?: lastKnown
+        // Hanya lokasi segar yang boleh menyatakan “sedang di masjid”. Hasil
+        // lama (mis. posisi kemarin di masjid) tidak boleh dipakai sebagai
+        // bukti keberadaan sekarang; bila tak ada fix segar, pemeriksaan
+        // gagal dengan pesan yang jelas dan pengguna mencatat manual.
+        val freshLastKnown = LocationAutoRefresh.bestLastKnown(manager)
+            ?.takeIf { now - it.time in 0..LAST_KNOWN_FRESH_MS }
+        if (freshLastKnown != null) return freshLastKnown
+        return LocationAutoRefresh.getSingleFix(manager, FIX_TIMEOUT_MS)
     }
 
     // ---------------------------------------------------------- tindak lanjut
@@ -252,8 +265,10 @@ object MosqueCheck {
     fun cancelFollowUps(context: Context, store: SettingsStore) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
-        for (offset in listOf(0L, 86_400_000L)) {
-            val dayStart = ScheduleBuilder.dayStartMillis(now + offset, store)
+        for (offsetDays in listOf(0, 1)) {
+            val dayStart = ScheduleBuilder.dayStartMillis(
+                ScheduleBuilder.addDaysMillis(now, offsetDays, store.timeZone), store,
+            )
             val cal = java.util.Calendar.getInstance(store.timeZone).apply { timeInMillis = dayStart }
             val friday = cal.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
             for (kind in ProgressStore.WAJIB) {
@@ -309,10 +324,10 @@ object MosqueCheck {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = if (result.xpGained > 0) {
-            "${kind.label} tercatat di ${mosque.name} • +${result.xpGained} XP"
-        } else {
-            "${kind.label} tercatat di ${mosque.name}"
+        val body = buildString {
+            append("${kind.label} tercatat di ${mosque.name}")
+            if (result.xpGained > 0) append(" • +${result.xpGained} XP")
+            if (result.gemsGained > 0) append(" • +${result.gemsGained} permata")
         }
         val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_prayer)

@@ -1,6 +1,7 @@
 package id.attauhid.sholatku.data
 
 import java.util.Calendar
+import java.util.TimeZone
 
 enum class ReminderKind { WAJIB, SUNNAH, PRE_WAJIB }
 
@@ -52,9 +53,22 @@ data class Reminder(
     val kind: ReminderKind,
     /** Untuk notifikasi: teks dalil singkat / keutamaan. */
     val note: String,
+    /** ID lama (sufiks epoch); hanya untuk membatalkan alarm yang terjadwal sebelum perbaikan. */
+    val legacyId: String = id,
 ) {
-    /** Request code deterministik agar alarm lama bisa dibatalkan saat pengaturan berubah. */
-    val requestCode: Int get() = kotlin.math.abs((id + "|" + triggerMillis).hashCode().toLong()).toInt() % 1_000_000_000
+    /**
+     * Request code stabil dari ID saja (tanpa [triggerMillis]) agar alarm lama
+     * tetap dapat dibatalkan saat kota/metode/ikhtiyat/pre-reminder berubah.
+     */
+    val requestCode: Int get() = stableRequestCode(id)
+
+    /** Request code formula lama (ID + trigger), untuk membersihkan alarm lama sekali migrasi. */
+    val legacyRequestCode: Int get() = stableRequestCode("$legacyId|$triggerMillis")
+
+    companion object {
+        internal fun stableRequestCode(value: String): Int =
+            kotlin.math.abs(value.hashCode().toLong()).let { (it % 1_000_000_000L).toInt() }
+    }
 }
 
 /**
@@ -73,6 +87,27 @@ object ScheduleBuilder {
         return cal.timeInMillis
     }
 
+    /**
+     * Tambah/kurang hari secara kalender di zona waktu [timeZone]. Jangan
+     * memakai ±86.400.000 ms: hari DST berdurasi 23/25 jam sehingga tanggal
+     * bisa terlewat atau terduplikasi.
+     */
+    fun addDaysMillis(millis: Long, days: Int, timeZone: TimeZone): Long {
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = millis
+            add(Calendar.DAY_OF_MONTH, days)
+        }
+        return cal.timeInMillis
+    }
+
+    /**
+     * Pre-reminder selalu dibangun pada mode [forceIncludeAll] (untuk
+     * pembatalan), apa pun menit pre-reminder saat ini; pada mode normal hanya
+     * bila pengguna mengaktifkannya.
+     */
+    internal fun includePreReminder(forceIncludeAll: Boolean, preReminderMinutes: Int): Boolean =
+        forceIncludeAll || preReminderMinutes > 0
+
     fun buildForDay(
         store: SettingsStore,
         dayMillis: Long,
@@ -90,10 +125,19 @@ object ScheduleBuilder {
 
         fun wajibEnabled(kind: PrayerKind) = forceIncludeAll || store.isWajibEnabled(kind)
         fun sunnahEnabled(id: String) = forceIncludeAll || store.isSunnahEnabled(id)
-        fun dayKey() = (start / 86400000L).toString()
+        fun dateKey() = ProgressStore.dayKey(start, tz)
+        fun legacyDayKey() = (start / 86400000L).toString()
 
         fun add(id: String, title: String, body: String, at: Long, kind: ReminderKind, note: String) {
-            out += Reminder("${id}_${dayKey()}", title, body, at, kind, note)
+            out += Reminder(
+                id = "${id}_${dateKey()}",
+                title = title,
+                body = body,
+                triggerMillis = at,
+                kind = kind,
+                note = note,
+                legacyId = "${id}_${legacyDayKey()}",
+            )
         }
 
         // ---------- Wajib ----------
@@ -117,7 +161,7 @@ object ScheduleBuilder {
             val body = if (kind == PrayerKind.DHUHR && isFriday) "2 rakaat wajib — dengarkan khutbah dengan khusyuk."
                 else "${kind.rakaat} rakaat wajib."
             add("wajib_${kind.name.lowercase()}", title, body, at, ReminderKind.WAJIB, wajibNotes[kind] ?: "")
-            if (!forceIncludeAll && store.preReminderMinutes > 0) {
+            if (includePreReminder(forceIncludeAll, store.preReminderMinutes)) {
                 add(
                     "pre_${kind.name.lowercase()}", "Persiapan Shalat ${if (kind == PrayerKind.DHUHR && isFriday) "Jumat" else kind.label}",
                     "±${store.preReminderMinutes} menit lagi masuk waktu shalat.",
@@ -205,7 +249,7 @@ object ScheduleBuilder {
     /** Mulai sepertiga malam terakhir untuk malam yang berakhir pada Subuh di tanggal [dayMillis]. */
     fun lastThirdStartFor(store: SettingsStore, dayMillis: Long): Long {
         val start = dayStartMillis(dayMillis, store)
-        val yesterday = store.prayerTimesFor(start - 86400000L)
+        val yesterday = store.prayerTimesFor(addDaysMillis(start, -1, store.timeZone))
         val today = store.prayerTimesFor(start)
         return PrayerCalculator.lastThirdOfNightStart(yesterday, today.fajr)
     }
