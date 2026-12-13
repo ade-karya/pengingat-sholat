@@ -78,6 +78,38 @@ class SettingsStore(context: Context) {
     var mosqueCheckEnabled by mutableStateOf(prefs.getBoolean("mosqueCheck", false))
         private set
 
+    // #2 Rencana malam untuk Subuh besok (di mana / berangkat / bersama siapa).
+    var nightPlace by mutableStateOf(prefs.getString("niat_place", "") ?: "")
+        private set
+    var nightDepart by mutableStateOf(prefs.getString("niat_depart", "") ?: "")
+        private set
+    var nightCompanion by mutableStateOf(prefs.getString("niat_companion", "") ?: "")
+        private set
+    /** Kunci hari (yyyy-MM-dd) Subuh yang direncanakan. */
+    var nightForKey by mutableStateOf(prefs.getString("niat_for_key", "") ?: "")
+        private set
+    /** Hari yang sudah dievaluasi “sesuai rencana?” sesudah Subuh dicatat. */
+    var niatCheckedForKey by mutableStateOf(prefs.getString("niat_checked_key", "") ?: "")
+        private set
+
+    // #4 Satu fokus pekan ini (berlaku hanya pada pekannya sendiri).
+    var weeklyFocusId by mutableStateOf(prefs.getString("focus_id", "") ?: "")
+        private set
+    var weeklyFocusWeek by mutableStateOf(prefs.getString("focus_week", "") ?: "")
+        private set
+
+    // #5 Muhasabah malam: amal yang terasa mudah + hambatan hari ini.
+    var muhasabahDate by mutableStateOf(prefs.getString("muhasabah_date", "") ?: "")
+        private set
+    var muhasabahEasy by mutableStateOf(prefs.getString("muhasabah_easy", "") ?: "")
+        private set
+    var muhasabahHindrance by mutableStateOf(prefs.getString("muhasabah_hindrance", "") ?: "")
+        private set
+
+    /** Hari kartu comeback terakhir disembunyikan pengguna. */
+    var comebackDismissedKey by mutableStateOf(prefs.getString("comeback_dismissed", "") ?: "")
+        private set
+
     var method by mutableStateOf(
         runCatching {
             CalculationMethod.valueOf(prefs.getString("method", CalculationMethod.KEMENAG.name)!!)
@@ -190,6 +222,70 @@ class SettingsStore(context: Context) {
     fun updateMosqueCheckEnabled(enabled: Boolean) {
         mosqueCheckEnabled = enabled
         prefs.edit().putBoolean("mosqueCheck", enabled).apply()
+    }
+
+    // ----------------------------------------------------- perilaku (v1.5.0)
+
+    fun nightIntention(): NightIntention = NightIntention(nightPlace, nightDepart, nightCompanion)
+
+    /** Rencana yang berlaku untuk Subuh pada [dayKey]; null bila kosong/lewat. */
+    fun intentionFor(dayKey: String): NightIntention? =
+        nightIntention().takeIf { !it.isEmpty && nightForKey == dayKey }
+
+    fun setNightIntention(place: String, depart: String, companion: String, forDayKey: String) {
+        nightPlace = place.trim()
+        nightDepart = depart.trim()
+        nightCompanion = companion.trim()
+        nightForKey = forDayKey
+        prefs.edit()
+            .putString("niat_place", nightPlace)
+            .putString("niat_depart", nightDepart)
+            .putString("niat_companion", nightCompanion)
+            .putString("niat_for_key", nightForKey)
+            .apply()
+    }
+
+    fun clearNightIntention() {
+        nightPlace = ""; nightDepart = ""; nightCompanion = ""; nightForKey = ""
+        prefs.edit()
+            .remove("niat_place").remove("niat_depart")
+            .remove("niat_companion").remove("niat_for_key")
+            .apply()
+    }
+
+    fun isNiatChecked(dayKey: String): Boolean = niatCheckedForKey == dayKey
+
+    fun setNiatChecked(dayKey: String) {
+        niatCheckedForKey = dayKey
+        prefs.edit().putString("niat_checked_key", dayKey).apply()
+    }
+
+    fun effectiveWeeklyFocus(weekKey: String): String =
+        if (weeklyFocusWeek == weekKey) weeklyFocusId else ""
+
+    fun setWeeklyFocus(id: String, weekKey: String) {
+        weeklyFocusId = id
+        weeklyFocusWeek = weekKey
+        prefs.edit().putString("focus_id", id).putString("focus_week", weekKey).apply()
+    }
+
+    fun isMuhasabahFilled(dayKey: String): Boolean =
+        muhasabahDate == dayKey && muhasabahEasy.isNotBlank()
+
+    fun setMuhasabah(dayKey: String, easy: String, hindrance: String) {
+        muhasabahDate = dayKey
+        muhasabahEasy = easy
+        muhasabahHindrance = hindrance
+        prefs.edit()
+            .putString("muhasabah_date", dayKey)
+            .putString("muhasabah_easy", easy)
+            .putString("muhasabah_hindrance", hindrance)
+            .apply()
+    }
+
+    fun setComebackDismissed(dayKey: String) {
+        comebackDismissedKey = dayKey
+        prefs.edit().putString("comeback_dismissed", dayKey).apply()
     }
 
     fun locationDetails(): LocationDetails = LocationDetails(

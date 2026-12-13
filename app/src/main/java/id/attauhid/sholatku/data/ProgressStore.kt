@@ -148,6 +148,30 @@ class ProgressStore(context: Context) {
         revision++
     }
 
+    /** Semua hari yang pernah aktif (shalat tercatat atau dibekukan). */
+    fun activeDayKeys(): Set<String> {
+        revision
+        val active = done.asSequence()
+            .filter { it.value }
+            .map { it.key.substringBefore('|') }
+            .toHashSet()
+        active += frozenByKey.keys
+        return active
+    }
+
+    /**
+     * Catat shalat dari aksi notifikasi (#1): sama seperti centang manual di
+     * Beranda, termasuk bonus lengkap 5/5 sekali per hari. Idempoten —
+     * memanggil ulang untuk shalat yang sudah tercatat tidak menambah XP.
+     * Mengembalikan XP baru yang diperoleh (termasuk bonus bila baru lengkap).
+     */
+    fun recordManualPrayer(dayKey: String, kind: PrayerKind): Int {
+        markDone(dayKey, kind)
+        var gained = awardXp(dayKey, kind, XP_MANUAL)
+        if (celebrateIfComplete(dayKey)) gained += XP_DAILY_BONUS
+        return gained
+    }
+
     fun markDone(dayKey: String, kind: PrayerKind) {
         val k = key(dayKey, kind)
         if (done[k] == true) return

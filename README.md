@@ -73,6 +73,30 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   progres terpisah dari fardhu, dan panel **“Janji Allah & Rasul-Nya”** yang menampilkan janji
   dari Al-Qur'an/hadits sahih beserta sumbernya. XP tetap ditegaskan sebagai progres aplikasi,
   **bukan pahala**; amalan tidak menambah kewajiban dan tidak menghukum bila terlewat
+- **Tindak lanjut setelah adzan (bukan alarm sekali bunyi)**: notifikasi shalat wajib kini punya
+  tombol **Sudah shalat** dan **Tunda 10 menit** (maksimal dua kali, tidak nagging). Bila 15 menit
+  setelah adzan shalat belum dicatat, muncul notifikasi susulan **“Sudah shalat …?”** dengan tombol
+  Sudah, Tunda, dan **Saya di masjid** (memakai deteksi masjid yang sama bila sakelarnya aktif).
+  Mencatat dari notifikasi memakai aturan yang sama seperti centang di Beranda, termasuk bonus 5/5
+- **Rencana malam (niat Subuh besok)**: sesudah Maghrib, kartu **Rencana Malam** meminta satu
+  rencana konkret — di mana, berangkat pukul berapa, bersama siapa (“jika adzan Subuh, maka saya…”).
+  Alarm Subuh membawa kalimat niat pengguna sendiri; sesudah Subuh dicatat aplikasi bertanya satu
+  ketukan **“Sesuai rencana?”** tanpa menghukum
+- **Sesi amal 60 detik**: dzikir pagi/petang, istighfar, dan shalawat menjadi tasbih 33 ketukan di
+  dalam aplikasi; tilawah menjadi membaca QS. Al-Ikhlas ayat demi ayat. Sesudah satu shalat fardhu
+  dicatat, aplikasi menawarkan amalan lanjutannya (ba'diyah, dzikir, atau witir) dalam dialog yang
+  bisa ditutup — amal dilakukan, bukan sekadar dicentang
+- **Satu fokus pekan ini**: pengguna memilih satu amalan untuk dijaga sepekan (bukan dua belas
+  sekaligus); amalan itu menonjol di Beranda dan panel “Janji Allah & Rasul-Nya”. Setiap amalan
+  punya **versi 2 menit** sebagai pintu masuk terkecil
+- **Muhasabah malam & comeback tanpa rasa bersalah**: sesudah Maghrib satu pertanyaan —
+  amal apa yang terasa mudah, apa hambatannya (lelah/sibuk/lupa/belum tahu caranya) — lalu satu
+  penyesuaian kecil untuk besok. Bila tiga hari kosong setelah pernah aktif, kartu **“Pintu taubat
+  selalu terbuka — mulai dari satu shalat”** (HR. Bukhari 6464) muncul tanpa menampilkan rangkaian
+  yang hilang
+- **Dalil untuk waktu ini**: kartu dalil kontekstual mengikuti jam pengguna (sebelum Subuh, pagi,
+  siang, sore, malam) dengan satu aksi nyata — mulai sesi dzikir, atau membuka panduan sunnah —
+  di samping kartu Dalil Hari Ini yang tetap ada
 - **Peta janji akhirat**: 100 derajat surga, **Firdaus sebagai derajat tertinggi**, nama-nama taman
   surga yang disebut Al-Qur'an, serta ringkasan kenikmatan yang dijanjikan — dari ridha Allah dan
   melihat-Nya hingga sungai, istana, pakaian, makanan, pasangan suci, dan kenikmatan yang tak
@@ -154,7 +178,8 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── PrayerCalculator.kt  # hisab Meeus + metode sudut + ikhtiyat
 │   ├── IslamicCalendar.kt   # kalender Hijriah tabular + arah kiblat
 │   ├── Data.kt              # kota Indonesia & dunia, dalil, info sunnah + kategori & praktik sahabat
-│   ├── Amalan.kt            # 12 amalan pendamping, kunci waktu, janji & sumber, aturan puasa
+│   ├── Amalan.kt            # 12 amalan pendamping, kunci waktu, janji & sumber, versi 2 menit, aturan puasa
+│   ├── Behavior.kt          # aturan perilaku v1.5.0: tindak lanjut adzan, niat malam, sesi, fokus pekan, muhasabah, dalil kontekstual
 │   ├── Surga.kt             # janji akhirat: rahmat, derajat amal, 100 tingkat, Firdaus & taman surga
 │   ├── Schedule.kt          # menyusun pengingat wajib+sunnah harian (termasuk Jumat & Ramadhan)
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
@@ -164,7 +189,7 @@ app/src/main/java/id/attauhid/sholatku/
 ├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
 ├── widget/                  # widget layar utama
-└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat
+└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, AmalanSession (sesi amal 60 detik)
 ```
 
 ## Lisensi & penggunaan
@@ -181,6 +206,12 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.5.0** — fitur yang menggerakkan amal, bukan sekadar mengukur pencatatan: tindak lanjut setelah
+  adzan (tombol Sudah/Tunda maks. 2× pada notifikasi, susulan 15 menit dengan “Saya di masjid”),
+  rencana malam niat Subuh yang dibawa alarm pagi + pertanyaan “Sesuai rencana?”, sesi amal 60 detik
+  (tasbih 33 & tilawah Al-Ikhlas) dan tawaran amalan lanjutan sesudah fardhu, satu fokus pekan ini
+  dengan versi 2 menit tiap amalan, muhasabah malam satu pertanyaan + kartu comeback tanpa rasa
+  bersalah, dan dalil kontekstual mengikuti waktu hari. Tanpa akun/backend/izin baru; semua data lokal.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

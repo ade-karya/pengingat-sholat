@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +102,9 @@ import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.Achievement
+import id.attauhid.sholatku.data.ContextAction
+import id.attauhid.sholatku.data.ContextualDalil
+import id.attauhid.sholatku.data.ContextualDalilRules
 import id.attauhid.sholatku.data.Dalil
 import id.attauhid.sholatku.data.DalilData
 import androidx.compose.foundation.layout.aspectRatio
@@ -110,9 +114,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import id.attauhid.sholatku.data.FocusRules
+import id.attauhid.sholatku.data.MuhasabahRules
+import id.attauhid.sholatku.data.NightIntention
+import id.attauhid.sholatku.data.NiatRules
 import id.attauhid.sholatku.data.Reminder
 import id.attauhid.sholatku.data.ReminderKind
 import id.attauhid.sholatku.data.ScheduleBuilder
+import id.attauhid.sholatku.data.SessionRules
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.LevelInfo
 import id.attauhid.sholatku.data.SunnahInfo
@@ -200,6 +209,26 @@ fun HomeScreen(
     val dailyDalil = DalilData.all[dayKey.hashCode().mod(DalilData.all.size)]
     val amalanDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
 
+    // ---- Perilaku v1.5.0: niat malam, fokus pekan, dalil kontekstual, comeback ----
+    val todayDate = LocalDate.parse(dayKey)
+    val tomorrowKey = todayDate.plusDays(1).toString()
+    val tomorrowFajr = remember(trigger, dayStart) {
+        store.prayerTimesFor(dayStart + 86_400_000L).fajr
+    }
+    val isEvening = now >= times.maghrib
+    val focusId = FocusRules.effectiveFocus(store.weeklyFocusId, store.weeklyFocusWeek, todayDate)
+    val focusItem = amalanToday.firstOrNull { it.id == focusId }
+    val focusCandidates = FocusRules.candidateIds.mapNotNull { AmalanInfo.byId(it) }
+        .filter { candidate -> amalanToday.any { it.id == candidate.id } }
+    val hourNow = Calendar.getInstance(tz).apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+    val contextual = ContextualDalilRules.forPeriod(ContextualDalilRules.periodForHour(hourNow))
+    val contextualDalil = DalilData.all.firstOrNull {
+        it.title.contains(contextual.dalilTitleKey, ignoreCase = true)
+    }
+    val comebackNeeded = MuhasabahRules.comebackNeeded(progress.activeDayKeys(), dayKey) &&
+        store.comebackDismissedKey != dayKey
+    val tonightIntention = store.intentionFor(tomorrowKey)
+
     var selected by remember { mutableStateOf<Reminder?>(null) }
     var showAllSchedule by rememberSaveable { mutableStateOf(false) }
     var showStreakInfo by remember { mutableStateOf(false) }
@@ -209,6 +238,10 @@ fun HomeScreen(
     var flyAmount by remember { mutableStateOf(0) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
+    var sessionAmalan by remember { mutableStateOf<Amalan?>(null) }
+    var postPrayerKind by remember { mutableStateOf<PrayerKind?>(null) }
+    var showNiatCheck by remember { mutableStateOf(false) }
+    var niatCheckKind by remember { mutableStateOf<PrayerKind?>(null) }
 
     val todayWajib = listOf(
         PrayerKind.FAJR to times.fajr,
@@ -255,8 +288,43 @@ fun HomeScreen(
                         if (celebrated) append(" Bonus lengkap +${ProgressStore.XP_DAILY_BONUS} XP!")
                     }
                 )
+                // #2 Sesudah Subuh: evaluasi niat dulu; #3 lalu tawaran amalan lanjutan.
+                if (kind == PrayerKind.FAJR && store.intentionFor(dayKey) != null &&
+                    !store.isNiatChecked(dayKey)
+                ) {
+                    niatCheckKind = kind
+                    showNiatCheck = true
+                } else {
+                    postPrayerKind = kind
+                }
             }
         }
+    }
+
+    /** Catat satu amalan (centang manual atau selesai dari sesi) + XP/permata. */
+    fun recordAmalan(item: Amalan) {
+        progress.markAmalanDone(dayKey, item.id)
+        val gained = progress.awardAmalanXp(dayKey, item.id, item.xp)
+        val gemsGained = progress.syncGemsFromXp(
+            dayKey, item.id, progress.xpForAmalan(dayKey, item.id), if (isFriday) 2 else 1
+        )
+        if (gemsGained > 0) {
+            flyAmount = gemsGained
+            flySeed++
+        }
+        val nowDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
+        val allAmalan = amalanToday.isNotEmpty() && nowDone == amalanToday.size
+        if (allAmalan && progress.completedCount(dayKey) >= ProgressStore.WAJIB.size) {
+            celebrateKey++
+        }
+        feedback = Feedback(
+            buildString {
+                append("Alhamdulillah, ${item.title} tercatat.")
+                if (gained > 0) append(" +$gained XP.")
+                if (gemsGained > 0) append(" +$gemsGained permata.")
+                if (allAmalan) append(" Semua amalan hari ini lengkap.")
+            }
+        )
     }
 
     fun toggleAmalan(item: Amalan) {
@@ -274,29 +342,30 @@ fun HomeScreen(
                 positive = false,
             )
         } else {
-            progress.markAmalanDone(dayKey, item.id)
-            val gained = progress.awardAmalanXp(dayKey, item.id, item.xp)
-            val gemsGained = progress.syncGemsFromXp(
-                dayKey, item.id, progress.xpForAmalan(dayKey, item.id), if (isFriday) 2 else 1
-            )
-            if (gemsGained > 0) {
-                flyAmount = gemsGained
-                flySeed++
-            }
-            val nowDone = amalanToday.count { progress.isAmalanDone(dayKey, it.id) }
-            val allAmalan = amalanToday.isNotEmpty() && nowDone == amalanToday.size
-            if (allAmalan && progress.completedCount(dayKey) >= ProgressStore.WAJIB.size) {
-                celebrateKey++
-            }
-            feedback = Feedback(
-                buildString {
-                    append("Alhamdulillah, ${item.title} tercatat.")
-                    if (gained > 0) append(" +$gained XP.")
-                    if (gemsGained > 0) append(" +$gemsGained permata.")
-                    if (allAmalan) append(" Semua amalan hari ini lengkap.")
-                }
-            )
+            recordAmalan(item)
         }
+    }
+
+    /** Sesi selesai (#3): catat amalannya, tutup sesi & tawaran lanjutan. */
+    fun completeSession(item: Amalan) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        sessionAmalan = null
+        postPrayerKind = null
+        if (!progress.isAmalanDone(dayKey, item.id)) {
+            recordAmalan(item)
+        } else {
+            feedback = Feedback("Alhamdulillah, ${item.title} sudah tercatat hari ini.")
+        }
+    }
+
+    /** Buka sesi hanya bila waktunya sudah mulai; selain itu beri tahu jam mulainya. */
+    fun startSession(item: Amalan) {
+        val startAt = AmalanInfo.startMillis(item, times, dayStart)
+        if (now < startAt) {
+            feedback = Feedback("Sesi ini dimulai pukul ${Formatters.time(startAt, tz)}.", positive = false)
+            return
+        }
+        sessionAmalan = item
     }
 
     fun claimChest() {
@@ -404,6 +473,20 @@ fun HomeScreen(
                 }
             }
 
+            if (comebackNeeded) {
+                item {
+                    ComebackCard(
+                        onStart = {
+                            store.setComebackDismissed(dayKey)
+                            feedback = Feedback(
+                                "Mulai dari satu shalat berikutnya — semoga Allah mudahkan."
+                            )
+                        },
+                        onDismiss = { store.setComebackDismissed(dayKey) },
+                    )
+                }
+            }
+
             item {
                 Box {
                     DailyMissionCard(
@@ -448,6 +531,37 @@ fun HomeScreen(
             }
 
             item {
+                WeeklyFocusCard(
+                    focusItem = focusItem,
+                    candidates = focusCandidates,
+                    isDone = { progress.isAmalanDone(dayKey, it) },
+                    onPick = { item ->
+                        store.setWeeklyFocus(item.id, FocusRules.weekKey(todayDate))
+                        feedback = Feedback("Fokus pekan ini: ${item.title}. Kecil, dijaga terus-menerus.")
+                    },
+                    onStartSession = { startSession(it) },
+                    onToggle = { toggleAmalan(it) },
+                )
+            }
+
+            item {
+                ContextualDalilCard(
+                    item = contextual,
+                    dalil = contextualDalil,
+                    onAction = {
+                        when (contextual.action) {
+                            ContextAction.OPEN_DALIL -> onOpenDalil()
+                            ContextAction.OPEN_SUNNAH -> onOpenSunnah()
+                            ContextAction.START_SESSION -> {
+                                val amalan = contextual.amalanId?.let { AmalanInfo.byId(it) }
+                                if (amalan != null) startSession(amalan) else onOpenDalil()
+                            }
+                        }
+                    },
+                )
+            }
+
+            item {
                 DalilHariIniCard(
                     dalil = dailyDalil,
                     onOpenDalil = onOpenDalil,
@@ -464,7 +578,46 @@ fun HomeScreen(
                     isDone = { progress.isAmalanDone(dayKey, it) },
                     xpFor = { progress.xpForAmalan(dayKey, it) },
                     onToggle = { toggleAmalan(it) },
+                    focusId = focusId,
+                    onStartSession = { startSession(it) },
                 )
+            }
+
+            if (isEvening || tonightIntention != null) {
+                item {
+                    NightIntentCard(
+                        existing = tonightIntention,
+                        tomorrowFajrLabel = Formatters.time(tomorrowFajr, tz),
+                        departSuggestions = listOf(30L, 20L, 15L).map {
+                            Formatters.time(tomorrowFajr - it * 60_000L, tz)
+                        },
+                        onSave = { place, depart, companion ->
+                            store.setNightIntention(place, depart, companion, tomorrowKey)
+                            feedback = Feedback(
+                                "Rencana Subuh besok disimpan. Alarm pagi akan membawanya, insya Allah."
+                            )
+                        },
+                        onClear = {
+                            store.clearNightIntention()
+                            feedback = Feedback("Rencana malam dihapus.", positive = false)
+                        },
+                    )
+                }
+            }
+
+            if (isEvening || store.isMuhasabahFilled(dayKey)) {
+                item {
+                    MuhasabahCard(
+                        filledEasy = if (store.isMuhasabahFilled(dayKey)) store.muhasabahEasy else "",
+                        filledHindrance = store.muhasabahHindrance,
+                        onSave = { easy, hindrance ->
+                            store.setMuhasabah(dayKey, easy, hindrance)
+                            feedback = Feedback(
+                                "Muhasabah disimpan. Semoga besok Allah mudahkan langkah kita."
+                            )
+                        },
+                    )
+                }
             }
 
             item {
@@ -657,6 +810,47 @@ fun HomeScreen(
 
     selected?.let { reminder ->
         ReminderDialog(reminder = reminder, tz = tz, onDismiss = { selected = null })
+    }
+
+    sessionAmalan?.let { item ->
+        AmalanSessionDialog(
+            item = item,
+            onDismiss = { sessionAmalan = null },
+            onComplete = { completeSession(item) },
+        )
+    }
+
+    if (showNiatCheck) {
+        NiatCheckDialog(
+            summary = store.intentionFor(dayKey)?.let { NiatRules.summary(it) } ?: "",
+            onAnswer = {
+                store.setNiatChecked(dayKey)
+                showNiatCheck = false
+                postPrayerKind = niatCheckKind
+                niatCheckKind = null
+            },
+        )
+    }
+
+    postPrayerKind?.let { kind ->
+        val items = SessionRules.suggestedAfterPrayer(kind)
+            .mapNotNull { AmalanInfo.byId(it) }
+            .filter { item ->
+                amalanToday.any { it.id == item.id } && !progress.isAmalanDone(dayKey, item.id)
+            }
+        if (items.isNotEmpty()) {
+            PostPrayerDialog(
+                kind = kind,
+                items = items,
+                isFriday = isFriday,
+                onDismiss = { postPrayerKind = null },
+                onStartSession = { startSession(it) },
+                onRecord = {
+                    toggleAmalan(it)
+                    postPrayerKind = null
+                },
+            )
+        }
     }
 }
 
@@ -2607,6 +2801,564 @@ internal fun ChestCard(
     }
 }
 
+// -------------------------------------------------- perilaku v1.5.0 (#2–#6)
+
+@Composable
+private fun ComebackCard(onStart: () -> Unit, onDismiss: () -> Unit) {
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+        shadowColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_dua,
+                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f),
+                size = 44.dp,
+                contentDescription = "Mulai lagi",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Pintu taubat selalu terbuka",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Mulai dari satu shalat. Yang kecil, dijaga terus-menerus, lebih dicintai Allah.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                )
+                Text(
+                    "HR. Bukhari no. 6464 (makna)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.65f),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SoftPill(text = "Mulai dari satu shalat", onClick = onStart)
+            SoftPill(
+                text = "Nanti",
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyFocusCard(
+    focusItem: Amalan?,
+    candidates: List<Amalan>,
+    isDone: (String) -> Boolean,
+    onPick: (Amalan) -> Unit,
+    onStartSession: (Amalan) -> Unit,
+    onToggle: (Amalan) -> Unit,
+) {
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_target,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                size = 44.dp,
+                contentDescription = "Fokus pekan ini",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "FOKUS PEKAN INI",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    focusItem?.title ?: "Satu amalan, dijaga sepekan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (focusItem == null) {
+            Text(
+                "Pilih satu saja — yang paling ingin dijaga minggu ini. Amalan lain tetap ada di bawah, tidak wajib semua.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                candidates.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { candidate ->
+                            Box(Modifier.weight(1f)) {
+                                SoftPill(
+                                    text = candidate.title,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { onPick(candidate) },
+                                )
+                            }
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            Text(
+                focusItem.twoMinute.ifBlank { focusItem.subtitle },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                focusItem.promise,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                focusItem.promiseSource,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(10.dp))
+            if (isDone(focusItem.id)) {
+                Text(
+                    "Alhamdulillah, fokus ini tercatat hari ini. Semoga berlanjut besok.",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else if (SessionRules.isSessionAmalan(focusItem.id)) {
+                ChunkyButton(
+                    text = "Mulai sesi 1 menit: ${focusItem.title}",
+                    onClick = { onStartSession(focusItem) },
+                )
+            } else {
+                ChunkyButton(
+                    text = "Catat hari ini: ${focusItem.title}",
+                    onClick = { onToggle(focusItem) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContextualDalilCard(
+    item: ContextualDalil,
+    dalil: Dalil?,
+    onAction: () -> Unit,
+) {
+    val content = MaterialTheme.colorScheme.onPrimaryContainer
+    ChunkyCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        shadowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        onClick = onAction,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_quran,
+                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                size = 44.dp,
+                contentDescription = "Dalil untuk waktu ini",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "UNTUK WAKTU INI",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = content.copy(alpha = 0.72f),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    item.heading,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (dalil != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        dalil.translation,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        dalil.source,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = content.copy(alpha = 0.65f),
+                    )
+                }
+            }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        SoftPill(text = item.actionLabel, onClick = onAction)
+    }
+}
+
+@Composable
+private fun NightIntentCard(
+    existing: NightIntention?,
+    tomorrowFajrLabel: String,
+    departSuggestions: List<String>,
+    onSave: (place: String, depart: String, companion: String) -> Unit,
+    onClear: () -> Unit,
+) {
+    var editing by remember(existing) { mutableStateOf(existing == null) }
+    var place by remember(existing) { mutableStateOf(existing?.place ?: "") }
+    var depart by remember(existing) { mutableStateOf(existing?.departTime ?: "") }
+    var companion by remember(existing) { mutableStateOf(existing?.companion ?: "") }
+
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_night,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                size = 44.dp,
+                contentDescription = "Rencana malam",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "RENCANA MALAM",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "Niat Subuh besok, malam ini",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Jika adzan Subuh, maka saya… — tulis rencana konkretnya. " +
+                "Subuh besok pukul $tomorrowFajrLabel; alarm pagi akan membawanya.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (existing != null && !editing) {
+            Text(
+                NiatRules.summary(existing),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftPill(text = "Ubah rencana", onClick = { editing = true })
+                SoftPill(
+                    text = "Hapus",
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onClear,
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftPill(text = "Rumah", onClick = { place = "Rumah" })
+                SoftPill(text = "Masjid", onClick = { if (!place.startsWith("Masjid")) place = "Masjid " })
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = place,
+                onValueChange = { place = it },
+                label = { Text("Di mana? mis. Masjid Al-Ikhlas") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                departSuggestions.forEach { suggestion ->
+                    SoftPill(text = suggestion, onClick = { depart = suggestion })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = depart,
+                onValueChange = { depart = it },
+                label = { Text("Berangkat pukul (mis. 04.35)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = companion,
+                onValueChange = { companion = it },
+                label = { Text("Bersama siapa? (mis. keluarga)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            ChunkyButton(
+                text = "Simpan rencana malam",
+                enabled = place.isNotBlank() || depart.isNotBlank() || companion.isNotBlank(),
+                onClick = {
+                    onSave(place, depart, companion)
+                    editing = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MuhasabahCard(
+    filledEasy: String,
+    filledHindrance: String,
+    onSave: (easy: String, hindrance: String) -> Unit,
+) {
+    var selectedEasy by remember { mutableStateOf<String?>(null) }
+    var selectedHindrance by remember { mutableStateOf("Tidak ada") }
+
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameBadge(
+                resId = R.drawable.game_star,
+                container = MaterialTheme.colorScheme.tertiaryContainer,
+                borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                size = 44.dp,
+                contentDescription = "Muhasabah",
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "MUHASABAH MALAM",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "Satu pertanyaan sebelum tidur",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (filledEasy.isNotBlank()) {
+            Text(
+                buildString {
+                    append("Hari ini yang terasa mudah: $filledEasy.")
+                    if (filledHindrance.isNotBlank() && filledHindrance != "Tidak ada") {
+                        append(" Hambatannya: ${filledHindrance.lowercase()}.")
+                    }
+                    append(" Dievaluasi tanpa menghukum diri — besok pilih satu penyesuaian kecil.")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@ChunkyCard
+        }
+        Text(
+            "Amal apa yang terasa mudah hari ini?",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MuhasabahRules.easyOptions.chunked(3).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowItems.forEach { option ->
+                        val selected = selectedEasy == option
+                        Box(Modifier.weight(1f)) {
+                            SoftPill(
+                                text = option,
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                onClick = { selectedEasy = option },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Apa yang menghalangi sisanya? (opsional)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MuhasabahRules.hindranceOptions.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowItems.forEach { option ->
+                        val selected = selectedHindrance == option
+                        Box(Modifier.weight(1f)) {
+                            SoftPill(
+                                text = option,
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                onClick = { selectedHindrance = option },
+                            )
+                        }
+                    }
+                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ChunkyButton(
+            text = "Simpan muhasabah",
+            enabled = selectedEasy != null,
+            onClick = { selectedEasy?.let { onSave(it, selectedHindrance) } },
+        )
+    }
+}
+
+@Composable
+private fun PostPrayerDialog(
+    kind: PrayerKind,
+    items: List<Amalan>,
+    isFriday: Boolean,
+    onDismiss: () -> Unit,
+    onStartSession: (Amalan) -> Unit,
+    onRecord: (Amalan) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            GameBadge(
+                resId = R.drawable.game_dua,
+                container = MaterialTheme.colorScheme.secondaryContainer,
+                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+                size = 54.dp,
+                contentDescription = "Amalan lanjutan",
+            )
+        },
+        title = {
+            Text(
+                "Alhamdulillah, ${labelFor(kind, isFriday)} tercatat",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Lanjutkan dengan amalan penutupnya — kecil, tapi dijaga terus-menerus:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                items.forEach { item ->
+                    if (SessionRules.isSessionAmalan(item.id)) {
+                        ChunkyButton(
+                            text = "Mulai 1 menit: ${item.title}",
+                            onClick = { onStartSession(item) },
+                        )
+                    } else {
+                        ChunkyButton(
+                            text = "Catat: ${item.title}",
+                            onClick = { onRecord(item) },
+                        )
+                    }
+                    if (item.twoMinute.isNotBlank()) {
+                        Text(
+                            item.twoMinute,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Nanti saja") }
+        },
+    )
+}
+
+@Composable
+private fun NiatCheckDialog(
+    summary: String,
+    onAnswer: (Boolean) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            GameBadge(
+                resId = R.drawable.game_sunrise,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                size = 54.dp,
+                contentDescription = "Rencana Subuh",
+            )
+        },
+        title = { Text("Sesuai rencana?", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "Alhamdulillah Subuh tercatat. Apakah pagi ini sesuai rencana itu? " +
+                        "Tanpa menghukum — ini hanya bahan muhasabah.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }) { Text("Ya, sesuai rencana") }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }) { Text("Belum kali ini") }
+        },
+    )
+}
+
 @Composable
 private fun AmalanCard(
     items: List<Amalan>,
@@ -2617,13 +3369,22 @@ private fun AmalanCard(
     isDone: (String) -> Boolean,
     xpFor: (String) -> Int,
     onToggle: (Amalan) -> Unit,
+    focusId: String = "",
+    onStartSession: (Amalan) -> Unit = {},
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val doneCount = items.count { isDone(it.id) }
     val fraction = if (items.isEmpty()) 0f else doneCount / items.size.toFloat()
     val ordered = items.sortedWith(
         compareBy<Amalan>(
-            { isDone(it.id) },
+            // Fokus pekan ini (bila belum tercatat) selalu paling atas (#4).
+            { item ->
+                when {
+                    isDone(item.id) -> 2
+                    item.id == focusId -> 0
+                    else -> 1
+                }
+            },
             { AmalanInfo.startMillis(it, times, dayStart) > now },
             {
                 val at = AmalanInfo.startMillis(it, times, dayStart)
@@ -2632,9 +3393,10 @@ private fun AmalanCard(
         )
     )
     val shown = if (showAll) ordered else ordered.take(4)
-    val focus = ordered.firstOrNull {
-        !isDone(it.id) && AmalanInfo.startMillis(it, times, dayStart) <= now
-    } ?: ordered.firstOrNull { !isDone(it.id) } ?: ordered.firstOrNull()
+    val focus = ordered.firstOrNull { it.id == focusId && !isDone(it.id) }
+        ?: ordered.firstOrNull {
+            !isDone(it.id) && AmalanInfo.startMillis(it, times, dayStart) <= now
+        } ?: ordered.firstOrNull { !isDone(it.id) } ?: ordered.firstOrNull()
 
     ChunkyCard(contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2701,7 +3463,17 @@ private fun AmalanCard(
                         tz = tz,
                         done = isDone(item.id),
                         xp = xpFor(item.id),
-                        onClick = { onToggle(item) },
+                        // Ketuk baris: sesi 1 menit bila amalan itu punya sesi (#3);
+                        // lingkaran centang selalu mencentang manual seperti semula.
+                        onClick = {
+                            if (!isDone(item.id) && SessionRules.isSessionAmalan(item.id)) {
+                                onStartSession(item)
+                            } else {
+                                onToggle(item)
+                            }
+                        },
+                        onCheckClick = { onToggle(item) },
+                        isFocus = item.id == focusId,
                     )
                 }
             }
@@ -2793,6 +3565,8 @@ private fun AmalanRow(
     done: Boolean,
     xp: Int,
     onClick: () -> Unit,
+    onCheckClick: () -> Unit = onClick,
+    isFocus: Boolean = false,
 ) {
     val startAt = AmalanInfo.startMillis(item, times, dayStart)
     val available = now >= startAt
@@ -2867,6 +3641,23 @@ private fun AmalanRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (isFocus && !done) {
+                    Text(
+                        item.twoMinute.ifBlank { "Fokus pekan ini" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (available && !done && SessionRules.isSessionAmalan(item.id)) {
+                    Text(
+                        "Ketuk untuk sesi 1 menit",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             Spacer(Modifier.width(6.dp))
             Text(
@@ -2879,7 +3670,7 @@ private fun AmalanRow(
             CheckCircle(
                 checked = done,
                 enabled = available || done,
-                onClick = onClick,
+                onClick = onCheckClick,
                 size = 40.dp,
             )
         }
