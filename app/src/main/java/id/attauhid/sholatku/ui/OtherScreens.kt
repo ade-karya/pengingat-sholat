@@ -268,6 +268,75 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         }
 
         item {
+            // AreaListView template Fitness App: grid 2 kolom kartu putih
+            // radius 8dp berisi gambar besar di atas. Di sini gambarnya
+            // ikon kategori; ketuk kartu untuk membuka kategori itu di
+            // daftar bawah (expandedCategory), ketuk lagi untuk menutup.
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                SunnahCategories.all.chunked(2).forEach { rowCategories ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        rowCategories.forEach { category ->
+                            val selected = expandedCategory == category.id
+                            Surface(
+                                onClick = {
+                                    expandedCategory = if (selected) "" else category.id
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 6.dp,
+                                tonalElevation = 0.dp,
+                                border = if (selected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    Modifier.padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Icon(
+                                        categoryIcon(category),
+                                        contentDescription = category.title,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(56.dp),
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        category.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                        color = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "${category.infoIds.size} shalat",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        if (rowCategories.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             ChunkyCard(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
