@@ -227,14 +227,14 @@ private val HighContrastDarkColors = darkColorScheme(
 
 @Composable
 fun PengingatSholatTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
     highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val systemDark = isSystemInDarkTheme()
     val colors = when {
-        highContrast && systemDark -> HighContrastDarkColors
+        highContrast && darkTheme -> HighContrastDarkColors
         highContrast -> HighContrastLightColors
-        systemDark -> DarkColors
+        darkTheme -> DarkColors
         else -> LightColors
     }
     MaterialTheme(

@@ -1,0 +1,97 @@
+# AGENTS.md — Pengingat Sholat
+
+> **File ini hidup: perbarui selalu.** Setiap agen (AI) yang bekerja di repo ini wajib
+> memperbarui file ini bila menemukan hal baru yang relevan untuk agen berikutnya —
+> perintah build berubah, dependensi/arsitektur baru, jebakan (gotcha) baru, atau
+> konvensi baru. Tulis ringkas dan faktual; jangan jadikan file ini changelog fitur
+> (changelog ada di `README.md` → Riwayat rilis).
+
+## Ringkasan proyek
+
+- Aplikasi Android **Pengingat Sholat** (`id.attauhid.sholatku`), Kotlin + Jetpack Compose (Material 3), minSdk 26, target/compileSdk 35, JDK 17.
+- Mengingatkan shalat wajib 5 waktu + sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih, dll.) dengan **hisab offline** (algoritma posisi matahari Meeus), dalil Al-Qur'an/hadits bersumber, kompas kiblat, widget, dan progres harian (XP/permata/streak — ditegaskan sebagai penanda aplikasi, **bukan pahala**).
+- Versi terkini: **2.1.0** (`versionCode` 20 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis.
+- Bahasa dokumentasi & UI: Indonesia. Teks dalil wajib bersumber (kitab + nomor hadits); terjemahan mengikuti Kemenag RI.
+
+## Build & test
+
+```bash
+export ANDROID_HOME=/tmp/opencode/android-sdk   # sesuaikan dengan mesin; berisi platform-35
+./gradlew :app:compileDebugKotlin --offline     # kompilasi cepat
+./gradlew :app:testDebugUnitTest --offline \
+  --tests "id.attauhid.sholatku.PrayerCalculatorTest" \
+  --tests "id.attauhid.sholatku.FeatureRulesTest" \
+  --tests "id.attauhid.sholatku.RegressionFixTest"
+./gradlew :app:recordPaparazziDebug --offline   # perbarui golden screenshot SETELAH perubahan visual disengaja
+./gradlew :app:verifyPaparazziDebug --offline   # verifikasi golden (termasuk di testDebugUnitTest)
+./gradlew :app:lintDebug --offline              # wajib bersih sebelum rilis
+./gradlew :app:assembleDebug                    # APK debug
+./gradlew :app:assembleRelease                  # APK release (butuh keystore, lihat bawah)
+```
+
+- Dependensi adaptif/notification-suite di-cache Gradle lokal; bila `--offline` gagal resolve, jalankan sekali tanpa `--offline` (repo Google/Maven terjangkau).
+- Jangan klaim selesai tanpa menjalankan test yang relevan dan melaporkan hasilnya apa adanya.
+
+## Arsitektur (peta paket)
+
+```
+app/src/main/java/id/attauhid/sholatku/
+├── MainActivity.kt      # satu activity; AppRoot: onboarding / kunci biometrik / NavigationSuiteScaffold adaptif
+├── data/                # PrayerCalculator (hisab), IslamicCalendar, Schedule, Store (SettingsStore),
+│                        # ProgressStore (jurnal/XP/permata/bukti), Amalan, Behavior, Integrity, Witness,
+│                        # FirestoreReceipts, SignedReport, Backup, FastingRules, MonthlySchedule,
+│                        # SavedPlaces, ReminderRules, TasbihRules, VibrationPatterns, Surga, Data
+├── alarm/               # AlarmScheduler (kanal per jenis), PrayerReceiver (aksi notifikasi),
+│                        # AdhanService/AdhanRules/AdhanActivity, AlarmHealth,
+│                        # KhusyukManager/Receiver/Rules, BootReceiver
+├── location/            # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck (+verifikasi)
+├── security/            # AppLock — BiometricPrompt platform (API 29+ untuk BiometricManager)
+├── update/              # Version + Updater (GitHub Releases; hanya membuka browser, TIDAK memasang APK)
+├── widget/              # PrayerWidgetProvider, PrayerScheduleWidgetProvider, *TileService (QS)
+└── ui/                  # Theme, Components, HomeScreen, OtherScreens (Sunnah/Dalil), QiblaScreen,
+                         # SettingsScreens, OnboardingScreen, AmalanSession, IntegrityTools,
+                         # QrCode/QrScanner, ImamActivity, TasbihActivity, MonthlyScheduleDialog
+```
+
+## Konvensi UI/UX (penting, hasil rombak v1.5.0/v2.1.0)
+
+- Tema **“Zamrud Senja”** di `ui/Theme.kt`: zamrud tua + kuningan lembut di atas gading hangat; serif sistem untuk judul/angka waktu, Nunito untuk isi. Nama konstanta warna lama dipertahankan — ubah nilai di Theme, bukan nama.
+- `ChunkyCard`/`ChunkyButton` adalah nama lama: kini kartu permukaan garis rambut 1dp + elevasi halus (tanpa bayangan keras). Jangan kembalikan gaya “chunky” lama.
+- Navigasi adaptif ala nowinandroid: `currentWindowAdaptiveInfo()` dihitung di root `AppRoot` (`MainActivity.kt`) dan diteruskan ke layar yang butuh; `NavigationSuiteScaffold(layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(info))` — bar bawah di ponsel, rail di tablet potret, drawer di layar lebar; konten dibatasi 720dp (Medium) / 840dp (Expanded). Properti kelas lebarnya `windowSizeClass.windowWidthSizeClass` (androidx.window), bukan `widthSizeClass` (itu milik artifact windowsizeclass Material 3 — jangan tertukar). Dalil memakai pola list–detail dua panel di Medium/Expanded (`DalilTwoPane` di `OtherScreens.kt`), satu kolom di ponsel. Dependensi: `material3-adaptive-navigation-suite` (BOM); `ListDetailPaneScaffold` dari `material3-adaptive-layout` **tidak** tersedia untuk BOM 2024.10.01 — jangan menambahkannya tanpa menaikkan BOM.
+- Tema: pilihan pengguna **Sistem/Terang/Gelap** (`ThemeMode` di `data/Store.kt`, pref `themeMode`, bawaan Sistem) diteruskan sebagai `darkTheme` ke `PengingatSholatTheme`; kontras tinggi adalah sakelar terpisah di atasnya. Pengaturan ada di Pengaturan → Tampilan & Aksesibilitas.
+- Tata letak Beranda: sapaan → shalat berikutnya → banner → Ramadan/Jumat → kartu konteks → jadwal & ceklis → progres → peti → janji akhirat. Pertahankan hierarki ini kecuali diminta berubah.
+- `FontWeight.Black` hanya untuk pemetaan font Nunito 900 di Theme; di UI pakai ExtraBold/Bold.
+- Paparazzi: tanda tangan fungsi yang dipakai `ScreenshotQaTest` (mis. `AkhiratCard`, `DailyQuestCard`, `ChestCard`, `DalilHariIniCard`, `StreakCalendar`) **jangan diubah sembarangan** — ubah hanya bila perlu, lalu `recordPaparazziDebug` dan periksa hasil visualnya.
+- Alias versi katalog Gradle: segmen `class` terlarang sebagai alias (mis. `m3-window-sizeclass`, bukan `...-size-class`).
+
+## Aturan domain yang tidak boleh dilanggar
+
+- **Hisab**: jangan ubah `PrayerCalculator`/`ScheduleBuilder` tanpa menjalankan `PrayerCalculatorTest` (verifikasi Kemenag: Jakarta 1 Mar 2025 selisih ≤1 mnt dari jadwal resmi). Tanggal Hijriah berganti saat **Maghrib**, bukan tengah malam.
+- **Tanpa self-update**: aplikasi tidak boleh mengunduh/memasang APK sendiri (jangan tambah `REQUEST_INSTALL_PACKAGES`/FileProvider). `Updater` hanya memeriksa GitHub Releases lalu membuka browser.
+- **Offline-first & privasi**: tanpa akun/pelacak/iklan; internet hanya untuk reverse-geocode (cache 30 hari), pencarian masjid OSM saat pemeriksaan, tanda terima Firestore (bila dipakai), dan cek pembaruan saat tombol ditekan.
+- **Pencatatan**: jalur manual, aksi notifikasi, dan deteksi masjid harus konsisten (bukti `EntryEvidence`, jendela qadha hari ini/kemarin, jam meragukan tidak menerima XP). Verifikasi masjid = 2 sampel GPS asli berbeda waktu; mock/akurasi buruk ditolak.
+- Alarm: `requestCode` stabil dari ID (kaggle) + `legacyId`/`legacyRequestCode` untuk membersihkan alarm lama; alarm yatim dari pengaturan lama harus dibuang oleh `isCurrentReminder` di `PrayerReceiver`.
+
+## Keamanan & rilis (jangan dilanggar)
+
+- **Keystore rilis privat TIDAK ada di repo.** Keadaan terkini di mesin ini: `/kaggle/working/release-signing/pengingat-sholat.keystore` + `keystore.properties` di `/kaggle/working/pengingat-sholat/` (keduanya di luar repo). Untuk build release di worktree lain: buat `keystore.properties` di root worktree dengan `storeFile` absolut ke file tsb. File itu **gitignored** — jangan pernah commit file kredensial/token/keystore dalam bentuk apa pun, dan jangan tampilkan isinya di log/chat.
+- Tanpa keystore, `assembleRelease` jatuh ke **tanda tangan debug** (build.gradle) — APK seperti itu **dilarang** diunggah sebagai rilis resmi (sinyal Play Protect). Selalu verifikasi: `apksigner verify --verbose --print-certs` harus menunjukkan `CN=Pengingat Sholat, O=Komunitas Pengingat Sholat, C=ID`, SHA-256 `847d12cd8ba4650c6d570ba83186e4ce95863fc49abff867b5227927f5fa7bd0`, skema v2.
+- Alur rilis GitHub: unit test → record Paparazzi bila visual berubah → lint bersih → `assembleRelease` signed → salin APK ke `PengingatSholat-vX.Y.Z.apk` → buat `PengingatSholat-vX.Y.Z-tanda-tangan.zip` (README + `apk-signing-block.bin` dari EOCD + `apksigner-verify.txt` + `SHA256SUMS.txt`) → tag `vX.Y.Z` (lightweight) → push → `gh release create` dengan catatan dari README → unduh kembali aset dan cocokkan SHA-256 + sertifikat. Urutan publikasi terakhir harus versi tertinggi agar menjadi rilis *latest*.
+- Token GitHub: jangan ditulis ke remote/config repo; pakai sesaat lewat environment untuk push/`gh`, lalu cabut salinannya.
+
+## Git & worktree
+
+- Repo ini sering punya banyak worktree (`git worktree list`) — **periksa dulu** sebelum menyentuh branch apa pun; jangan checkout/pindah branch di worktree lain tanpa izin, dan jangan asumsikan `main` lokal mutakhir (bandingkan dengan `origin/main`).
+- Perubahan belum ter-commit di worktree lain adalah pekerjaan sesi lain: perlakukan read-only (ambil patch/snapshot commit di worktree sendiri) kecuali pemiliknya menyuruh menggabungkannya.
+- Riwayat commit ringkas bergaya: `feat: … (vX.Y.Z)`, `merge: …`, `snapshot: …`, `test: …`. Satu commit per perubahan bermakna; perbaiki di commit yang sama bila masih dalam pekerjaan yang sama.
+- Setelah merge besar: selalu kompilasi + test + lint, dan periksa hasil visual (golden) — merge tekstual yang “bersih” belum tentu benar secara semantik (contoh jebakan: kurung hilang di sambungan test, `markDone` ganda, dua implementasi `AdhanService`).
+
+## Memelihara file ini
+
+Perbarui `AGENTS.md` (commit bersama perubahan terkait) setiap kali:
+1. Perintah build/test/rilis berubah atau dependensi arsitektur baru ditambah.
+2. Paket/berkas penting baru dibuat atau dipindah.
+3. Ditemukan jebakan baru (API eksperimental, alias Gradle terlarang, perilaku Paparazzi/lint, dsb.).
+4. Konvensi UI/domain berubah.
+
+Terakhir diperbarui: 2026-12-13 (v2.1.0 + tata letak adaptif Material 3 pola nowinandroid + pilihan mode tema + Dalil dua-panel).

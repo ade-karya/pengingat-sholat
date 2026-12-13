@@ -10,6 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.TimeZone
 
+/** Mode tema pilihan pengguna (Pengaturan → Tampilan & Aksesibilitas). */
+enum class ThemeMode(val label: String, val description: String) {
+    SYSTEM("Sistem", "Mengikuti mode terang/gelap perangkat"),
+    LIGHT("Terang", "Selalu memakai tema terang"),
+    DARK("Gelap", "Selalu memakai tema gelap"),
+}
+
 /**
  * Seluruh pengaturan disimpan lokal di SharedPreferences (offline, tanpa akun).
  * State Compose dibaca dari sini agar UI langsung reaktif terhadap perubahan.
@@ -270,6 +277,19 @@ class SettingsStore(context: Context) {
         private set
 
     // ---------------------------------------------------------- v1.7: aksesibilitas & tempat
+    /** Mode tema pilihan pengguna; SYSTEM mengikuti perangkat (bawaan). */
+    var themeMode by mutableStateOf(
+        runCatching {
+            ThemeMode.valueOf(prefs.getString("themeMode", ThemeMode.SYSTEM.name)!!)
+        }.getOrDefault(ThemeMode.SYSTEM)
+    )
+        private set
+
+    fun updateThemeMode(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString("themeMode", mode.name).apply()
+    }
+
     /** Kontras tinggi: skema warna hitam-putih pekat (lihat Theme). */
     var highContrastEnabled by mutableStateOf(prefs.getBoolean("highContrast", false))
         private set

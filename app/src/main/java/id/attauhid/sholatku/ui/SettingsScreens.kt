@@ -129,6 +129,7 @@ import id.attauhid.sholatku.data.CalculationMethod
 import id.attauhid.sholatku.data.Cities
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.ProgressStore
+import id.attauhid.sholatku.data.ThemeMode
 import id.attauhid.sholatku.alarm.AdhanService
 import id.attauhid.sholatku.data.AdzanMode
 import id.attauhid.sholatku.data.BackupCodec
@@ -1239,6 +1240,16 @@ fun SettingsScreen(
 
         item {
             SectionCard("Tampilan & Aksesibilitas", icon = Icons.Filled.WbSunny) {
+                SubLabel("Mode tema")
+                Spacer(Modifier.height(6.dp))
+                ThemeMode.entries.forEach { mode ->
+                    ChoiceRow(
+                        title = mode.label,
+                        subtitle = mode.description,
+                        selected = store.themeMode == mode,
+                    ) { store.updateThemeMode(mode); onChanged() }
+                    Spacer(Modifier.height(7.dp))
+                }
                 SwitchRow(
                     title = "Mode fokus",
                     subtitle = "Sembunyikan misi XP, peti permata, dan peta akhirat dari Beranda.",

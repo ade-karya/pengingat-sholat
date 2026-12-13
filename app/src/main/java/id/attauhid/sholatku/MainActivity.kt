@@ -18,10 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +27,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Explore
@@ -45,8 +39,16 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
+import id.attauhid.sholatku.data.ThemeMode
 import id.attauhid.sholatku.location.LocationAutoRefresh
 import id.attauhid.sholatku.security.AppLock
 import id.attauhid.sholatku.ui.DalilScreen
@@ -119,7 +121,16 @@ class MainActivity : ComponentActivity() {
                 // Ukuran teks & kontras tinggi dibaca sebagai snapshot state
                 // agar perubahan di Pengaturan langsung berlaku tanpa restart;
                 // gerbang kunci biometrik (bila aktif) membungkus AppRoot.
-                PengingatSholatTheme(highContrast = store.highContrastEnabled) {
+                val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+                val darkTheme = when (store.themeMode) {
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                    ThemeMode.SYSTEM -> systemDark
+                }
+                PengingatSholatTheme(
+                    darkTheme = darkTheme,
+                    highContrast = store.highContrastEnabled,
+                ) {
                     if (appUnlocked) {
                         AppRoot(store, progress)
                     } else {
@@ -215,6 +226,10 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     ATUR("Atur", Icons.Filled.Settings),
 }
 
+@OptIn(
+    ExperimentalMaterial3AdaptiveNavigationSuiteApi::class,
+    ExperimentalMaterial3AdaptiveApi::class,
+)
 @Composable
 private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     val context = LocalContext.current
@@ -330,24 +345,12 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (store.onboardingDone) {
-                AppBottomBar(
-                    selected = tab,
-                    onSelect = { tab = it },
-                )
-            }
-        },
-    ) { padding ->
+    if (!store.onboardingDone) {
         Box(
             Modifier
-                .padding(padding)
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-          if (!store.onboardingDone) {
             OnboardingScreen(
                 store = store,
                 onRequestGps = { requestGps() },
@@ -361,128 +364,84 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
                     reschedule()
                 },
             )
-          } else {
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    (fadeIn() + slideInHorizontally { if (forward) it / 8 else -it / 8 }) togetherWith
-                        (fadeOut() + slideOutHorizontally { if (forward) -it / 8 else it / 8 })
-                },
-                label = "tabTransition",
-            ) { current ->
-                when (current) {
-                    Tab.BERANDA -> HomeScreen(
-                        store = store,
-                        progress = progress,
-                        onOpenSettings = { tab = Tab.ATUR },
-                        onOpenSunnah = { tab = Tab.SUNNAH },
-                        onOpenKiblat = { tab = Tab.KIBLAT },
-                        onOpenDalil = { tab = Tab.DALIL },
-                        onRequestGps = { requestGps() },
-                    )
-                    Tab.SUNNAH -> SunnahScreen(store, onChanged = { reschedule() })
-                    Tab.DALIL -> DalilScreen()
-                    Tab.KIBLAT -> QiblaScreen(store)
-                    Tab.ATUR -> SettingsScreen(
-                        store = store,
-                        gpsMessage = gpsMessage,
-                        onGpsClick = { requestGps() },
-                        onMosquePermissionClick = { requestMosqueLocationPermission() },
-                        onChanged = { reschedule() },
-                        onDataRestored = {
-                            // Store di memori masih memegang data lama: bangun ulang Activity.
-                            (context as? ComponentActivity)?.recreate()
-                        },
+        }
+    } else {
+        // Tata letak adaptif Material 3: NavigationSuiteScaffold memilih
+        // bilah bawah (ponsel), rel (tablet potret), atau drawer (layar lebar)
+        // dari WindowSizeClass; konten dibatasi lebar maksimumnya di layar
+        // besar agar tetap mudah dibaca dan tidak melebar penuh.
+        val windowAdaptiveInfo = currentWindowAdaptiveInfo()
+        NavigationSuiteScaffold(
+            layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(windowAdaptiveInfo),
+            navigationSuiteItems = {
+                Tab.entries.forEach { item ->
+                    item(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        icon = { Icon(item.icon, contentDescription = item.label) },
+                        label = { Text(item.label) },
                     )
                 }
-            }
-          }
-        }
-    }
-}
-
-@Composable
-private fun AppBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    // Bilah navigasi melayang: pil permukaan dengan garis rambut, jauh dari
-    // tepi layar. Tab aktif ditandai latar zamrud lembut + titik kuningan
-    // kecil di bawah label — diganti dari bar penuh selebar layar.
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
+            },
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            navigationSuiteColors = NavigationSuiteDefaults.colors(
+                navigationBarContainerColor = MaterialTheme.colorScheme.surface,
+                navigationRailContainerColor = MaterialTheme.colorScheme.surface,
+                navigationDrawerContainerColor = MaterialTheme.colorScheme.surface,
             ),
-            shadowElevation = 10.dp,
-            tonalElevation = 0.dp,
         ) {
-            Row(
-                Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Tab.entries.forEach { item ->
-                    val active = item == selected
-                    val scale by animateFloatAsState(
-                        targetValue = if (active) 1.06f else 1f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-                        label = "navScale-${item.name}",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable { onSelect(item) }
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .graphicsLayer { scaleX = scale; scaleY = scale }
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.label,
-                                tint = if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp),
+                Box(
+                    Modifier
+                        .then(
+                            when (windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass) {
+                                WindowWidthSizeClass.EXPANDED -> Modifier.widthIn(max = 840.dp)
+                                WindowWidthSizeClass.MEDIUM -> Modifier.widthIn(max = 720.dp)
+                                else -> Modifier
+                            }
+                        )
+                        .fillMaxSize()
+                ) {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            val forward = targetState.ordinal > initialState.ordinal
+                            (fadeIn() + slideInHorizontally { if (forward) it / 8 else -it / 8 }) togetherWith
+                                (fadeOut() + slideOutHorizontally { if (forward) -it / 8 else it / 8 })
+                        },
+                        label = "tabTransition",
+                    ) { current ->
+                        when (current) {
+                            Tab.BERANDA -> HomeScreen(
+                                store = store,
+                                progress = progress,
+                                onOpenSettings = { tab = Tab.ATUR },
+                                onOpenSunnah = { tab = Tab.SUNNAH },
+                                onOpenKiblat = { tab = Tab.KIBLAT },
+                                onOpenDalil = { tab = Tab.DALIL },
+                                onRequestGps = { requestGps() },
+                            )
+                            Tab.SUNNAH -> SunnahScreen(store, onChanged = { reschedule() })
+                            Tab.DALIL -> DalilScreen(windowAdaptiveInfo)
+                            Tab.KIBLAT -> QiblaScreen(store)
+                            Tab.ATUR -> SettingsScreen(
+                                store = store,
+                                gpsMessage = gpsMessage,
+                                onGpsClick = { requestGps() },
+                                onMosquePermissionClick = { requestMosqueLocationPermission() },
+                                onChanged = { reschedule() },
+                                onDataRestored = {
+                                    // Store di memori masih memegang data lama: bangun ulang Activity.
+                                    (context as? ComponentActivity)?.recreate()
+                                },
                             )
                         }
-                        Spacer(Modifier.size(3.dp))
-                        Text(
-                            item.label,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (active) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(3.dp))
-                        // Titik penanda tab aktif (selalu diruang agar layout stabil).
-                        Box(
-                            Modifier
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.secondary
-                                    else Color.Transparent
-                                )
-                        )
                     }
                 }
             }
