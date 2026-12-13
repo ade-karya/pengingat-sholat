@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Rules GABUNGAN untuk proyek riau-education (Spark), dideploy dari repo ini:
+// 1) Aturan existing aplikasi Riau Education (auth per user + backups) dipertahankan.
+//    Catch-all lama dipersempit memakai segmen pertama ({collection}) agar tidak
+//    mencakup koleksi receipts/meta milik Pengingat Sholat di bawah.
+// 2) Log tanda terima Pengingat Sholat (receipts/meta, prefix fungsi sl_):
+//    create-only, seq berurutan, prevHash menyambung ke meta terakhir.
+//    Kebenaran hash SHA-256 & tanda tangan laporan diverifikasi aplikasi pembaca
+//    (rules tidak bisa menghitung SHA-256). Jangan deploy file ini ke proyek
+//    firestore lain tanpa meninjau bagian (1).
+
+service cloud.firestore {
+  function slMetaPath() {
+    // Database default hardcoded: variabel {database} dari match tidak
+    // tersedia di dalam fungsi level-service.
+    return /databases/(default)/documents/meta/receiptChain;
+  }
+  function slMetaExists() {
+    return exists(slMetaPath());
+  }
+  function slMeta() {
+    return get(slMetaPath()).data;
+  }
+  function slGenesis() {
+    return "0000000000000000000000000000000000000000000000000000000000000000";
+  }
+  function slIsReceiptShape(d) {
+    return d.keys().hasOnly([
+        "seq", "receivedAtMs", "serverAt", "thumbprint", "journalHead",
+        "startDayKey", "endDayKey", "reportSha256", "reportText",
+        "prevHash", "chainHash"
+      ])
+      && d.seq is int
+      && d.receivedAtMs is int
+      && d.serverAt == request.time
+      && d.thumbprint is string && d.thumbprint.size() == 16
+      && d.journalHead is string && d.journalHead.size() == 64
+      && d.startDayKey is string && d.startDayKey.size() == 10
+      && d.endDayKey is string && d.endDayKey.size() == 10
+      && d.reportSha256 is string && d.reportSha256.size() == 64
+      && d.reportText is string && d.reportText.size() <= 8192
+      && d.prevHash is string && d.prevHash.size() == 64
+      && d.chainHash is string && d.chainHash.size() == 64;
+  }
+  function slChainLinked(d) {
+    return slMetaExists()
+      ? (d.prevHash == slMeta().lastHash && d.seq == slMeta().seq + 1)
+      : (d.seq == 1 && d.prevHash == slGenesis());
+  }
+
+  match /databases/{database}/documents {
+    // --- (1) Aturan existing Riau Education (dipertahankan) ---
+    match /users/{localId}/backups/{backup} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /users/{localId}/backups/{backup}/data/{table} {
+      allow read, write: if request.auth != null;
+    }
+
+    // --- (2) Log tanda terima Pengingat Sholat ---
+    match /receipts/{seqId} {
+      allow get, list: if true;
+      allow create: if slIsReceiptShape(request.resource.data)
+        && int(seqId) == request.resource.data.seq
+        && slChainLinked(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /meta/receiptChain {
+      allow get: if true;
+      allow create: if request.resource.data.keys().hasOnly(["seq", "lastHash", "updatedAt"])
+        && request.resource.data.seq == 1
+        && request.resource.data.lastHash is string
+        && request.resource.data.lastHash.size() == 64
+        && request.resource.data.updatedAt == request.time;
+      allow update: if request.resource.data.keys().hasOnly(["seq", "lastHash", "updatedAt"])
+        && request.resource.data.seq == resource.data.seq + 1
+        && request.resource.data.lastHash is string
+        && request.resource.data.lastHash.size() == 64
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // --- Catch-all existing, dipersempit agar tidak mencakup receipts/meta ---
+    match /{collection}/{document=**} {
+      allow read, write: if request.auth != null
+        && collection != "receipts" && collection != "meta";
+    }
+  }
+}

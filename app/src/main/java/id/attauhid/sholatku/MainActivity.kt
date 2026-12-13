@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import id.attauhid.sholatku.alarm.AlarmScheduler
+import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.location.LocationAutoRefresh
@@ -95,6 +96,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Majukan jangkar jam bila wajar; lompatan jam tidak wajar terdeteksi
+        // pada pencatatan berikutnya (lihat ClockGuard).
+        ClockGuard.snapshot(this)
         // Selalu segarkan jadwal saat aplikasi kembali terlihat.
         AlarmScheduler.scheduleAll(this, store)
         PrayerWidgetProvider.updateAll(this)

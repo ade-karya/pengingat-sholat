@@ -1,0 +1,21 @@
+{
+  "name": "pengingat-sholat-verify-functions",
+  "description": "Cloud Functions verifikasi laporan Pengingat Sholat (Fase 4, Firebase CLI).",
+  "private": true,
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "lint": "node --check index.js && node --check src/verify.js",
+    "test": "node test/local-test.js",
+    "genkey": "node scripts/gen-server-key.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^3.24.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^13.5.0"
+  }
+}

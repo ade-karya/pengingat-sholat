@@ -17,11 +17,16 @@ import id.attauhid.sholatku.MainActivity
 import id.attauhid.sholatku.R
 import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.alarm.PrayerReceiver
+import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.widget.PrayerWidgetProvider
+import kotlinx.coroutines.delay
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 data class MosqueCheckResult(
@@ -32,23 +37,25 @@ data class MosqueCheckResult(
     /** Tambahan XP dari pemeriksaan ini (termasuk bonus 5/5 bila baru lengkap). */
     val xpGained: Int = 0,
     val celebratedNow: Boolean = false,
+    /** Sampel GPS sah yang sudah terkumpul untuk masjid ini (bila belum terverifikasi). */
+    val pendingSamples: Int = 0,
+    val verifiedSamples: Int = 0,
     val message: String,
 )
 
 /**
- * Deteksi “sedang berada di masjid” pada waktu shalat wajib.
+ * Deteksi “sedang berada di masjid” pada waktu shalat wajib — dengan
+ * verifikasi berlapis (Fase 1 anti-info palsu):
  *
- * Alur: Alarm receiver memanggil [checkAtPrayer] tepat saat adzan, lalu
- * menjadwalkan pemeriksaan berantai pada menit-menit [checkOffsetsMinutes] —
- * dari masuk waktu wajib sampai shalat Badiyah selesai dilaksanakan.
- * Lokasi hanya dibaca satu kali per pemeriksaan:
- * last-known segar (< 10 menit) dipakai langsung, selain itu satu fix GPS
- * dengan batas 8 detik. Tidak ada pelacakan berkesinambungan dan tidak ada
- * lokasi yang disimpan selain nama masjid hasil deteksi pada jurnal harian.
- *
- * Pemeriksaan otomatis hanya bila pengguna mengaktifkan sakelar deteksi masjid
- * dan memberi izin lokasi latar belakang. Tombol manual “Saya di masjid
- * sekarang” memakai izin foreground yang sudah ada.
+ * - Sampel individu harus fix asli: bukan mock GPS, berakurasi ≤100 m, dan
+ *   tidak kedaluwarsa (last-known >2 menit ditolak untuk verifikasi).
+ * - Pencatatan otomatis hanya terjadi setelah [MosqueVerification] melihat
+ *   ≥2 sampel sah *berbeda waktu* pada masjid yang sama dalam rentang
+ *   adzan → Ba'diyah. Satu titik melayang tidak lagi cukup.
+ * - Tombol manual “Saya di masjid sekarang” mengambil sampai 3 sampel
+ *   berjeda ±20 detik dan berhenti begitu terverifikasi.
+ * - Sample tersimpan di prefs terpisah bersama bukti; setelah terverifikasi
+ *   bukti level VERIFIED_MOSQUE masuk jurnal fardhu (ProgressStore).
  */
 object MosqueCheck {
     const val ACTION = "id.attauhid.sholatku.MOSQUE_CHECK"
@@ -87,8 +94,11 @@ object MosqueCheck {
         triggerMillis + windowMinutes(kind, isFriday) * 60_000L
 
     private const val FIX_TIMEOUT_MS = 8_000L
-    private const val LAST_KNOWN_FRESH_MS = 10 * 60_000L
-    private const val LAST_KNOWN_USABLE_MS = 30 * 60_000L
+
+    /** Untuk verifikasi, last-known hanya diterima bila ≤2 menit (bukan 30 menit). */
+    private const val VERIFY_LAST_KNOWN_MAX_AGE_MS = 2 * 60_000L
+    private const val MANUAL_SAMPLE_GAP_MS = 20_000L
+    private const val MANUAL_MAX_ATTEMPTS = 3
 
     fun prayerKindFromReminderId(reminderId: String): PrayerKind? {
         if (!reminderId.startsWith("wajib_")) return null
@@ -102,7 +112,7 @@ object MosqueCheck {
         }
     }
 
-    /** Pemeriksaan otomatis dari alarm (memerlukan sakelar aktif). */
+    /** Pemeriksaan otomatis dari alarm (memerlukan sakelar aktif): satu sampel per giliran. */
     suspend fun checkAtPrayer(
         context: Context,
         kind: PrayerKind,
@@ -119,10 +129,15 @@ object MosqueCheck {
                 message = "Izin lokasi untuk deteksi masjid belum diberikan. Buka Pengaturan → Masjid & Nilai.",
             )
         }
-        return check(context, store, kind, dayStartMillis)
+        return sampleOnce(context, store, kind, dayStartMillis)
     }
 
-    /** Pemeriksaan dari tombol manual di Beranda (izin foreground cukup). */
+    /**
+     * Pemeriksaan dari tombol manual di Beranda (izin foreground cukup).
+     * Mengambil sampel berulang berjeda sampai terverifikasi (2 sampel)
+     * atau percobaan habis; hasil perantara (belum/salah tempat, GPS palsu,
+     * akurasi buruk) langsung dikembalikan apa adanya.
+     */
     suspend fun checkNow(
         context: Context,
         kind: PrayerKind,
@@ -132,19 +147,44 @@ object MosqueCheck {
         if (!LocationAutoRefresh.hasLocationPermission(context)) {
             return MosqueCheckResult(message = "Izinkan lokasi terlebih dahulu, lalu ketuk lagi.")
         }
-        return check(context, store, kind, dayStartMillis)
+        var last: MosqueCheckResult? = null
+        for (attempt in 0 until MANUAL_MAX_ATTEMPTS) {
+            val result = sampleOnce(context, store, kind, dayStartMillis)
+            last = result
+            if (result.atMosque || result.pendingSamples == 0) return result
+            if (attempt < MANUAL_MAX_ATTEMPTS - 1) delay(MANUAL_SAMPLE_GAP_MS)
+        }
+        return last ?: MosqueCheckResult(message = "Lokasi belum tersedia.")
     }
 
-    private suspend fun check(
+    private suspend fun sampleOnce(
         context: Context,
         store: SettingsStore,
         kind: PrayerKind,
         dayStartMillis: Long,
     ): MosqueCheckResult {
-        val location = obtainLocation(context)
+        val location = obtainVerificationLocation(context)
             ?: return MosqueCheckResult(
                 message = "Lokasi belum tersedia. Pastikan GPS menyala lalu coba lagi.",
             )
+
+        val label = kind.label
+        if (location.isMockLocation()) {
+            return MosqueCheckResult(
+                message = "$label: lokasi terdeteksi sebagai GPS palsu (mock), sehingga tidak " +
+                    "dapat diverifikasi. Catat shalat secara manual bila sudah menunaikannya.",
+            )
+        }
+        val accuracy = if (location.hasAccuracy()) location.accuracy else Float.NaN
+        if (accuracy.isNaN() || accuracy <= 0f || accuracy > MosqueVerification.MAX_ACCURACY_METERS) {
+            val detail = if (accuracy.isNaN()) "tidak tersedia" else
+                "${accuracy.toInt()} m"
+            return MosqueCheckResult(
+                message = "$label: akurasi GPS $detail terlalu rendah untuk verifikasi masjid " +
+                    "(maks. ${MosqueVerification.MAX_ACCURACY_METERS.toInt()} m). Coba di tempat " +
+                    "terbuka, atau catat shalat secara manual.",
+            )
+        }
 
         val nearest = MosqueFinder.nearest(context, location.latitude, location.longitude)
             .getOrNull()
@@ -152,7 +192,6 @@ object MosqueCheck {
                 message = "Masjid terdekat tidak dapat dicari. Periksa internet, atau catat shalat secara manual.",
             )
 
-        val label = kind.label
         if (nearest.distanceMeters > MosqueFinder.AT_MOSQUE_RADIUS_METERS) {
             return MosqueCheckResult(
                 nearest = nearest,
@@ -162,47 +201,97 @@ object MosqueCheck {
             )
         }
 
-        val progress = ProgressStore(context)
         val dayKey = ProgressStore.dayKey(dayStartMillis, store.timeZone)
+        val sample = LocationSample(
+            fixTimeMs = location.time,
+            mosqueName = nearest.name,
+            distanceMeters = nearest.distanceMeters,
+            accuracyMeters = accuracy,
+            isMock = false,
+        )
+        val samples = MosqueSampleStore.record(context, dayKey, kind, sample)
+        val verifiedName = MosqueVerification.verifiedMosque(samples)
+            ?: return MosqueCheckResult(
+                mosque = nearest,
+                nearest = nearest,
+                pendingSamples = MosqueVerification.countFor(samples, nearest.name),
+                message = "$label: satu sampel GPS terkonfirmasi di ${nearest.name}. Tetaplah di " +
+                    "masjid — sampel kedua yang berbeda waktu akan memverifikasinya, atau catat manual.",
+            )
+
+        // Terverifikasi: ≥2 sampel sah pada masjid yang sama.
+        val verifiedCount = MosqueVerification.countFor(samples, verifiedName)
+        val verifiedMosque = if (MosqueVerification.normalizeMosqueName(verifiedName) ==
+            MosqueVerification.normalizeMosqueName(nearest.name)
+        ) {
+            nearest
+        } else {
+            nearest.copy(name = verifiedName)
+        }
+        val progress = ProgressStore(context)
+        val evidence = ClockGuard.mosqueEvidence(
+            context = context,
+            recordedDayKey = dayKey,
+            mosqueName = verifiedName,
+            accuracyM = accuracy,
+            isMock = false,
+            verifiedSamples = verifiedCount,
+        )
         val alreadyDone = progress.isDone(dayKey, kind)
-        progress.markDone(dayKey, kind)
-        var gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MOSQUE, nearest.name)
+        if (!alreadyDone && !progress.markDone(dayKey, kind, evidence)) {
+            MosqueSampleStore.clear(context, dayKey, kind)
+            return MosqueCheckResult(
+                mosque = verifiedMosque,
+                nearest = nearest,
+                verifiedSamples = verifiedCount,
+                message = "$label: terverifikasi di $verifiedName, tetapi tanggal catatan di luar " +
+                    "jendela pencatatan sehingga tidak disimpan.",
+            )
+        }
+        var gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MOSQUE, verifiedName)
         val celebrated = progress.celebrateIfComplete(dayKey)
         if (celebrated) gained += ProgressStore.XP_DAILY_BONUS
+        MosqueSampleStore.clear(context, dayKey, kind)
         PrayerWidgetProvider.updateAll(context)
 
         val message = when {
             gained > 0 && celebrated ->
-                "Masya Allah! $label di ${nearest.name} tercatat (+$gained XP, termasuk bonus lengkap hari ini)."
+                "Masya Allah! $label di $verifiedName tercatat (+$gained XP, termasuk bonus lengkap hari ini). Terverifikasi $verifiedCount sampel GPS."
             gained > 0 ->
-                "Terdeteksi di ${nearest.name}. $label tercatat (+$gained XP)."
+                "Terdeteksi di $verifiedName. $label tercatat (+$gained XP, terverifikasi $verifiedCount sampel GPS)."
             alreadyDone ->
-                "Anda sudah tercatat di ${nearest.name} untuk $label. Barakallahu lakum."
+                "Anda sudah tercatat di $verifiedName untuk $label. Barakallahu lakum."
             else ->
-                "Anda berada di ${nearest.name}. $label tercatat."
+                "Anda berada di $verifiedName. $label tercatat (terverifikasi $verifiedCount sampel GPS)."
         }
         return MosqueCheckResult(
             atMosque = true,
-            mosque = nearest,
+            mosque = verifiedMosque,
             nearest = nearest,
             alreadyDone = alreadyDone,
             xpGained = gained,
             celebratedNow = celebrated,
+            verifiedSamples = verifiedCount,
             message = message,
         )
     }
 
-    private suspend fun obtainLocation(context: Context): Location? {
+    /**
+     * Fix untuk verifikasi: fix baru diutamakan; last-known hanya bila
+     * berumur ≤2 menit. Fix kedaluwarsa tidak dipakai menghitung sampel.
+     */
+    private suspend fun obtainVerificationLocation(context: Context): Location? {
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
-        val now = System.currentTimeMillis()
-        val lastKnown = LocationAutoRefresh.bestLastKnown(manager)
-            ?.takeIf { now - it.time in 0..LAST_KNOWN_USABLE_MS }
-        if (lastKnown != null && now - lastKnown.time <= LAST_KNOWN_FRESH_MS) {
-            return lastKnown
-        }
         val fresh = LocationAutoRefresh.getSingleFix(manager, FIX_TIMEOUT_MS)
-        return fresh ?: lastKnown
+        if (fresh != null) return fresh
+        val now = System.currentTimeMillis()
+        return LocationAutoRefresh.bestLastKnown(manager)
+            ?.takeIf { now - it.time in 0..VERIFY_LAST_KNOWN_MAX_AGE_MS }
     }
+
+    @Suppress("DEPRECATION")
+    private fun Location.isMockLocation(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) isMock else isFromMockProvider
 
     // ---------------------------------------------------------- tindak lanjut
 
@@ -263,6 +352,7 @@ object MosqueCheck {
                 }
             }
         }
+        MosqueSampleStore.clearAll(context)
     }
 
     private fun followUpIntent(
@@ -309,8 +399,8 @@ object MosqueCheck {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = if (result.xpGained > 0) {
-            "${kind.label} tercatat di ${mosque.name} • +${result.xpGained} XP"
+        val body = if (result.verifiedSamples > 0 || result.xpGained > 0) {
+            "${kind.label} terverifikasi di ${mosque.name} • +${result.xpGained} XP"
         } else {
             "${kind.label} tercatat di ${mosque.name}"
         }
@@ -329,5 +419,74 @@ object MosqueCheck {
         runCatching {
             NotificationManagerCompat.from(context).notify(mosque.name.hashCode(), notification)
         }
+    }
+}
+
+/**
+ * Penyimpanan sampel GPS per (hari, shalat) agar pemeriksaan otomatis
+ * berantai (adzan, +10 mnt, akhir rentang) dan tombol manual dapat
+ * menggabungkan sampelnya menjadi verifikasi dua-sampel. Sampel lama
+ * dibuang saat terverifikasi atau sakelar deteksi dimatikan.
+ */
+internal object MosqueSampleStore {
+    private const val PREFS = "pengingat_sholat_mosque_samples"
+    private const val MAX_STORED = 6
+
+    @Synchronized
+    fun record(
+        context: Context,
+        dayKey: String,
+        kind: PrayerKind,
+        sample: LocationSample,
+    ): List<LocationSample> {
+        val prefs = prefs(context)
+        val key = sampleKey(dayKey, kind)
+        val existing = decode(prefs.getString(key, null))
+        val combined = (existing + sample).takeLast(MAX_STORED)
+        prefs.edit().putString(key, encode(combined)).apply()
+        return combined
+    }
+
+    @Synchronized
+    fun clear(context: Context, dayKey: String, kind: PrayerKind) {
+        prefs(context).edit().remove(sampleKey(dayKey, kind)).apply()
+    }
+
+    @Synchronized
+    fun clearAll(context: Context) {
+        prefs(context).edit().clear().apply()
+    }
+
+    private fun prefs(context: Context) = context.applicationContext
+        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun sampleKey(dayKey: String, kind: PrayerKind) = "$dayKey|${kind.name}"
+
+    private fun encode(samples: List<LocationSample>): String =
+        samples.joinToString("\n") { s ->
+            listOf(
+                s.fixTimeMs.toString(),
+                s.distanceMeters.toString(),
+                s.accuracyMeters.toString(),
+                if (s.isMock) "1" else "0",
+                URLEncoder.encode(s.mosqueName, StandardCharsets.UTF_8.name()),
+            ).joinToString(";")
+        }
+
+    private fun decode(text: String?): List<LocationSample> {
+        if (text.isNullOrBlank()) return emptyList()
+        return text.lineSequence().mapNotNull { line ->
+            val p = line.split(";")
+            if (p.size != 5) return@mapNotNull null
+            runCatching {
+                LocationSample(
+                    fixTimeMs = p[0].toLong(),
+                    distanceMeters = p[1].toFloat(),
+                    accuracyMeters = p[2].toFloatOrNull() ?: Float.NaN,
+                    isMock = p[3] == "1",
+                    mosqueName = URLDecoder.decode(p[4], StandardCharsets.UTF_8.name()),
+                )
+            }.getOrNull()
+        }.toList()
     }
 }

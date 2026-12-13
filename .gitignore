@@ -9,6 +9,17 @@ captures/
 .cxx/
 *.apk
 *.aab
+# Kredensial lokal (disalin dari /kaggle/working) tidak pernah masuk repo.
+.credentials/
+.env.local
+.env
+
+# Cache Firebase CLI & dependensi Cloud Functions tidak masuk repo.
+.firebase/
+functions/node_modules/
+functions/.secret.local
+functions/.runtimeconfig.json
+
 # Kunci rilis privat & kredensialnya tidak pernah masuk repo.
 keystore.properties
 *.keystore

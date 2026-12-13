@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WbSunny
@@ -105,6 +106,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.attauhid.sholatku.BuildConfig
 import id.attauhid.sholatku.data.CalculationMethod
 import id.attauhid.sholatku.data.Cities
+import id.attauhid.sholatku.data.ClockGuard
+import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.Madhab
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.Qibla
@@ -126,6 +129,47 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 // ------------------------------------------------------------------ Pengaturan
+
+/**
+ * Status jangkar jam perangkat: bila jam dinding melompat tidak wajar
+ * dibanding waktu mononik sejak pemeriksaan terakhir, catatan baru ditandai
+ * meragukan dan tidak memperoleh XP sampai jam ditandai ulang di sini.
+ * Penandaan ulang dicatat ke jurnal integritas perangkat.
+ */
+@Composable
+private fun ClockIntegritySection() {
+    val context = LocalContext.current
+    val progress = remember { ProgressStore(context) }
+    var clockTick by remember { mutableIntStateOf(0) }
+    val snap = remember(clockTick) { ClockGuard.snapshot(context) }
+    Column {
+        SubLabel("Kejujuran waktu perangkat")
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (snap.trusted) {
+                "Jam perangkat wajar dibanding waktu internal sejak pemeriksaan terakhir."
+            } else {
+                "Jam perangkat terdeteksi berubah tidak wajar (selisih ±" +
+                    "${kotlin.math.abs(snap.driftMs) / 60_000} menit). Catatan baru akan " +
+                    "ditandai 'jam meragukan' dan tidak memperoleh XP sampai jam ditandai ulang."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (snap.trusted) MaterialTheme.colorScheme.onSurfaceVariant
+            else Color(0xFFB97A00),
+        )
+        Spacer(Modifier.height(8.dp))
+        ChunkyButton(
+            text = "Jam sudah benar — tandai ulang",
+            onClick = {
+                progress.recordClockReanchor()
+                clockTick++
+            },
+            icon = Icons.Filled.Schedule,
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+        )
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -305,10 +349,16 @@ fun SettingsScreen(
                 InfoNote(
                     "Bila berada dalam ±250 m dari masjid (data OpenStreetMap), shalat tercatat otomatis " +
                         "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
-                        "bonus +20 XP. Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan (atau saat " +
-                        "menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan berkelanjutan. " +
-                        "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
+                        "bonus +20 XP. Verifikasi masjid memerlukan 2 sampel GPS asli berbeda waktu; GPS " +
+                        "palsu (mock), akurasi >100 m, dan fix kedaluwarsa tidak dihitung untuk verifikasi " +
+                        "(cek manual tetap bisa). Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan " +
+                        "(atau saat menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan " +
+                        "berkelanjutan. Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
                 )
+                Spacer(Modifier.height(10.dp))
+                ClockIntegritySection()
+                Spacer(Modifier.height(14.dp))
+                IntegrityToolsSection(store)
             }
         }
 
@@ -837,7 +887,7 @@ private fun UpdateSectionCard() {
 // ------------------------------------------------------------------ Komponen baris
 
 @Composable
-private fun SubLabel(text: String) {
+internal fun SubLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -847,7 +897,7 @@ private fun SubLabel(text: String) {
 }
 
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,

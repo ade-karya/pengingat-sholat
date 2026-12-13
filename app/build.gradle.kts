@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.paparazzi)
+    alias(libs.plugins.google.services)
 }
 
 // Penandatanganan rilis memakai keystore privat dari keystore.properties
@@ -27,8 +28,8 @@ android {
         applicationId = "id.attauhid.sholatku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.4.2"
+        versionCode = 19
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -74,6 +75,14 @@ android {
     }
 }
 
+// Dependensi Firestore membawa constraint ke stub kosong listenablefuture
+// 9999.0 (tanpa kelas) yang menimpa ListenableFuture di classpath. Eksklusi
+// modul stub itu agar kelasnya disediakan jar guava penuh yang sudah ikut
+// lewat dependensi Firebase/ML Kit.
+configurations.configureEach {
+    exclude(group = "com.google.guava", module = "listenablefuture")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -84,6 +93,21 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
+    // Fase 3: QR kode masjid (tampil via ZXing, pindai via CameraX + ML Kit bundled).
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
+    // Fase 4 gratis: tanda terima langsung ke Firestore (tanpa Cloud Functions/Auth).
+    // Tanpa firebase-bom: BOM mem-pin listenablefuture ke stub kosong 9999
+    // yang merusak CameraX (ListenableFuture). Versi Firestore eksplisit aman.
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.concurrent.futures)
+    // Menyediakan ListenableFuture pada compile classpath (modul listenablefuture
+    // dieksklusi di atas; jar guava penuh yang memuatnya).
+    implementation(libs.guava)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.paparazzi)

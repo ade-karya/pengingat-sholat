@@ -96,6 +96,8 @@ import id.attauhid.sholatku.data.AmalanInfo
 import id.attauhid.sholatku.data.AmalanPeriod
 import id.attauhid.sholatku.data.AmalanRules
 import id.attauhid.sholatku.data.DayProgress
+import id.attauhid.sholatku.data.EntryEvidence
+import id.attauhid.sholatku.data.IntegrityLevel
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.PrayerTimes
 import id.attauhid.sholatku.data.ProgressStore
@@ -120,6 +122,7 @@ import id.attauhid.sholatku.data.SurgaGarden
 import id.attauhid.sholatku.data.SurgaInfo
 import id.attauhid.sholatku.data.SurgaPrinciple
 import id.attauhid.sholatku.data.SurgaReward
+import id.attauhid.sholatku.data.ClockGuard
 import id.attauhid.sholatku.data.XpRules
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.data.prayerTimesFor
@@ -191,6 +194,7 @@ fun HomeScreen(
     val levelInfo = XpRules.levelFor(totalXp)
     val mosqueNames = ProgressStore.WAJIB.associateWith { progress.mosqueNameFor(dayKey, it) }
     val xpByKind = ProgressStore.WAJIB.associateWith { progress.xpFor(dayKey, it) }
+    val evidenceByKind = ProgressStore.WAJIB.associateWith { progress.evidenceFor(dayKey, it) }
     val amalanToday = remember(dayStart, tz) { AmalanInfo.visibleForDay(dayStart, tz) }
     val todayXp = progress.todayXp(dayKey)
     val questAmalanId = ProgressRules.dailyQuestAmalanId(dayKey, amalanToday.map { it.id })
@@ -234,9 +238,18 @@ fun HomeScreen(
                 positive = false,
             )
         } else {
-            progress.markDone(dayKey, kind)
-            val gained = progress.awardXp(dayKey, kind, ProgressStore.XP_MANUAL)
-            val gemsGained = progress.syncGemsFromXp(
+            val evidence = ClockGuard.manualEvidence(context, recordedDayKey = dayKey)
+            if (!progress.markDone(dayKey, kind, evidence)) {
+                feedback = Feedback(
+                    "Catatan ditolak: tanggal berada di luar jendela pencatatan hari ini/kemarin.",
+                    positive = false,
+                )
+                return
+            }
+            val clockSuspect = evidence.level == IntegrityLevel.CLOCK_SUSPECT
+            val gained = if (clockSuspect) 0 else
+                progress.awardXp(dayKey, kind, ProgressStore.XP_MANUAL)
+            val gemsGained = if (clockSuspect) 0 else progress.syncGemsFromXp(
                 dayKey, kind.name, progress.xpFor(dayKey, kind), if (isFriday) 2 else 1
             )
             if (gemsGained > 0) {
@@ -245,16 +258,25 @@ fun HomeScreen(
             }
             val nowComplete = progress.completedCount(dayKey)
             if (nowComplete > wasComplete) {
-                val celebrated = progress.celebrateIfComplete(dayKey)
+                val celebrated = !clockSuspect && progress.celebrateIfComplete(dayKey)
                 if (celebrated) celebrateKey++
-                feedback = Feedback(
-                    buildString {
-                        append("Alhamdulillah, ${labelFor(kind, isFriday)} tercatat.")
-                        if (gained > 0) append(" +$gained XP.")
-                        if (gemsGained > 0) append(" +$gemsGained permata.")
-                        if (celebrated) append(" Bonus lengkap +${ProgressStore.XP_DAILY_BONUS} XP!")
-                    }
-                )
+                feedback = if (clockSuspect) {
+                    Feedback(
+                        "${labelFor(kind, isFriday)} tercatat, tetapi jam perangkat terdeteksi " +
+                            "berubah tidak wajar sehingga XP tidak diberikan. Bila jam sudah benar, " +
+                            "tandai ulang di Pengaturan → Masjid & Nilai.",
+                        positive = false,
+                    )
+                } else {
+                    Feedback(
+                        buildString {
+                            append("Alhamdulillah, ${labelFor(kind, isFriday)} tercatat.")
+                            if (gained > 0) append(" +$gained XP.")
+                            if (gemsGained > 0) append(" +$gemsGained permata.")
+                            if (celebrated) append(" Bonus lengkap +${ProgressStore.XP_DAILY_BONUS} XP!")
+                        }
+                    )
+                }
             }
         }
     }
@@ -275,8 +297,10 @@ fun HomeScreen(
             )
         } else {
             progress.markAmalanDone(dayKey, item.id)
-            val gained = progress.awardAmalanXp(dayKey, item.id, item.xp)
-            val gemsGained = progress.syncGemsFromXp(
+            val clockSuspect = !ClockGuard.snapshot(context).trusted
+            val gained = if (clockSuspect) 0 else
+                progress.awardAmalanXp(dayKey, item.id, item.xp)
+            val gemsGained = if (clockSuspect) 0 else progress.syncGemsFromXp(
                 dayKey, item.id, progress.xpForAmalan(dayKey, item.id), if (isFriday) 2 else 1
             )
             if (gemsGained > 0) {
@@ -288,14 +312,22 @@ fun HomeScreen(
             if (allAmalan && progress.completedCount(dayKey) >= ProgressStore.WAJIB.size) {
                 celebrateKey++
             }
-            feedback = Feedback(
-                buildString {
-                    append("Alhamdulillah, ${item.title} tercatat.")
-                    if (gained > 0) append(" +$gained XP.")
-                    if (gemsGained > 0) append(" +$gemsGained permata.")
-                    if (allAmalan) append(" Semua amalan hari ini lengkap.")
-                }
-            )
+            feedback = if (clockSuspect) {
+                Feedback(
+                    "${item.title} tercatat, tetapi jam perangkat terdeteksi berubah tidak wajar " +
+                        "sehingga XP tidak diberikan.",
+                    positive = false,
+                )
+            } else {
+                Feedback(
+                    buildString {
+                        append("Alhamdulillah, ${item.title} tercatat.")
+                        if (gained > 0) append(" +$gained XP.")
+                        if (gemsGained > 0) append(" +$gemsGained permata.")
+                        if (allAmalan) append(" Semua amalan hari ini lengkap.")
+                    }
+                )
+            }
         }
     }
 
@@ -323,7 +355,7 @@ fun HomeScreen(
         }
         val (kind, _) = candidate
         mosqueChecking = true
-        feedback = Feedback("Mencari lokasi dan masjid terdekat…")
+        feedback = Feedback("Mencari lokasi dan masjid terdekat — tetaplah di masjid hingga terverifikasi…")
         scope.launch {
             val result = MosqueCheck.checkNow(context, kind, dayStart)
             mosqueChecking = false
@@ -415,6 +447,7 @@ fun HomeScreen(
                         levelInfo = levelInfo,
                         mosqueNames = mosqueNames,
                         xpByKind = xpByKind,
+                        evidenceByKind = evidenceByKind,
                         mosqueChecking = mosqueChecking,
                         onMosqueCheck = { checkMosqueNow() },
                         week = week,
@@ -640,8 +673,12 @@ fun HomeScreen(
                             "Tanpa akun dan tanpa peringkat."
                     )
                     InfoNote(
-                        "XP dan nama masjid tersimpan di perangkat. Deteksi masjid hanya aktif bila " +
-                            "sakelar di Pengaturan dinyalakan."
+                        "XP, nama masjid, dan bukti pencatatan tersimpan di perangkat. Deteksi masjid " +
+                            "hanya aktif bila sakelar di Pengaturan dinyalakan. Verifikasi masjid " +
+                            "memerlukan 2 sampel GPS asli berbeda waktu dalam ±250 m; GPS palsu (mock), " +
+                            "akurasi buruk, dan fix kedaluwarsa ditolak untuk verifikasi. " +
+                            "Kejujuran tetap di hadapan Allah — aplikasi hanya menjaga agar data " +
+                            "tidak mudah dimanipulasi."
                     )
                 }
             },
@@ -1655,6 +1692,7 @@ private fun DailyMissionCard(
     levelInfo: LevelInfo,
     mosqueNames: Map<PrayerKind, String?>,
     xpByKind: Map<PrayerKind, Int>,
+    evidenceByKind: Map<PrayerKind, EntryEvidence?> = emptyMap(),
     mosqueChecking: Boolean,
     onMosqueCheck: () -> Unit,
     week: List<DayProgress>,
@@ -1769,6 +1807,7 @@ private fun DailyMissionCard(
                     done = done,
                     mosqueName = mosqueNames[kind],
                     xp = xpByKind[kind] ?: 0,
+                    integrityLevel = evidenceByKind[kind]?.level,
                     available = now >= at,
                     isNext = nextWajib?.triggerMillis == at,
                     onClick = { onToggle(kind, at) },
@@ -1786,7 +1825,7 @@ private fun DailyMissionCard(
         )
         Spacer(Modifier.height(5.dp))
         Text(
-            "Lokasi dibaca sekali • radius ±250 m",
+            "Verifikasi masjid: 2 sampel GPS asli • radius ±250 m",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1886,6 +1925,7 @@ private fun PrayerMissionRow(
     done: Boolean,
     mosqueName: String?,
     xp: Int,
+    integrityLevel: IntegrityLevel? = null,
     available: Boolean,
     isNext: Boolean,
     onClick: () -> Unit,
@@ -1971,15 +2011,31 @@ private fun PrayerMissionRow(
                 }
                 Text(
                     when {
+                        done && integrityLevel == IntegrityLevel.CLOCK_SUSPECT ->
+                            "Tercatat • jam meragukan"
+                        done && integrityLevel == IntegrityLevel.QADHA ->
+                            "Tercatat (qadha)" + if (xp > 0) " • +$xp XP" else ""
+                        done && !mosqueName.isNullOrBlank() &&
+                            integrityLevel == IntegrityLevel.VERIFIED_MOSQUE ->
+                            "di $mosqueName • +$xp XP • Terverifikasi"
+                        done && integrityLevel == IntegrityLevel.WITNESSED ->
+                            (if (!mosqueName.isNullOrBlank()) "di $mosqueName • " else "") +
+                                "Disaksikan jamaah" + if (xp > 0) " • +$xp XP" else ""
                         done && !mosqueName.isNullOrBlank() -> "di $mosqueName • +$xp XP"
-                        done && xp > 0 -> "Tercatat • +$xp XP"
+                        done && xp > 0 -> "Tercatat sendiri • +$xp XP"
                         done -> "Tercatat"
                         available -> "Ketuk setelah shalat • +${ProgressStore.XP_MANUAL} XP"
                         else -> "Belum masuk waktu"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (done && !mosqueName.isNullOrBlank()) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        done && integrityLevel == IntegrityLevel.CLOCK_SUSPECT ->
+                            Color(0xFFB97A00)
+                        done && (integrityLevel == IntegrityLevel.WITNESSED ||
+                            !mosqueName.isNullOrBlank()) ->
+                            MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     fontWeight = if (done) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

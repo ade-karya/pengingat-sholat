@@ -30,10 +30,13 @@ data class DayProgress(
  * tanpa menghukum saat manusia sedang lemah atau sakit.
  */
 class ProgressStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("pengingat_sholat_progress", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences("pengingat_sholat_progress", Context.MODE_PRIVATE)
+    private val journal = JournalStore(appContext)
 
     private val done = mutableStateMapOf<String, Boolean>()
+    private val evidenceByKey = mutableStateMapOf<String, EntryEvidence>()
     private val celebrated = mutableStateMapOf<String, Boolean>()
     private val xpByKey = mutableStateMapOf<String, Int>()
     private val mosqueByKey = mutableStateMapOf<String, String>()
@@ -52,6 +55,9 @@ class ProgressStore(context: Context) {
             when {
                 key.startsWith(DONE_PREFIX) -> if (value == true) {
                     done[key.removePrefix(DONE_PREFIX)] = true
+                }
+                key.startsWith(EVIDENCE_PREFIX) -> EntryEvidence.decode(value as? String)?.let {
+                    evidenceByKey[key.removePrefix(EVIDENCE_PREFIX)] = it
                 }
                 key.startsWith(CELEBRATED_PREFIX) -> if (value == true) {
                     celebrated[key.removePrefix(CELEBRATED_PREFIX)] = true
@@ -130,6 +136,7 @@ class ProgressStore(context: Context) {
         if (amalanDone[k] == true) return false
         amalanDone[k] = true
         prefs.edit().putBoolean(AMALAN_DONE_PREFIX + k, true).apply()
+        journal.append("MARK_AMALAN", k)
         revision++
         return true
     }
@@ -145,32 +152,195 @@ class ProgressStore(context: Context) {
             .remove(AMALAN_XP_PREFIX + k)
             .remove(GEMS_PREFIX + k)
             .apply()
+        journal.append("UNDO_AMALAN", k)
         revision++
     }
 
-    fun markDone(dayKey: String, kind: PrayerKind) {
+    /**
+     * Mengembalikan true bila catatan diterima/dipertahankan. Bila
+     * [evidence] diberikan, tanggal entri harus hari ini atau kemarin
+     * menurut `evidence.recordedDayKey` — di luar itu ditolak (false)
+     * agar manipulasi jam tidak bisa mengisi hari lalu.
+     */
+    fun markDone(dayKey: String, kind: PrayerKind, evidence: EntryEvidence? = null): Boolean {
         val k = key(dayKey, kind)
-        if (done[k] == true) return
+        if (done[k] == true) return true
+        if (evidence != null &&
+            !IntegrityRules.isWithinBackfillWindow(dayKey, evidence.recordedDayKey)
+        ) {
+            return false
+        }
         done[k] = true
-        prefs.edit().putBoolean(DONE_PREFIX + k, true).apply()
+        val editor = prefs.edit().putBoolean(DONE_PREFIX + k, true)
+        if (evidence != null) {
+            evidenceByKey[k] = evidence
+            editor.putString(EVIDENCE_PREFIX + k, evidence.encode())
+        }
+        editor.apply()
+        journal.append("MARK_DONE", k, evidence?.level?.name ?: "LEGACY")
         revision++
+        return true
     }
 
     fun undoDone(dayKey: String, kind: PrayerKind) {
         val k = key(dayKey, kind)
         if (done[k] != true) return
+        val previousLevel = evidenceByKey[k]?.level?.name ?: "LEGACY"
         done[k] = false
+        evidenceByKey.remove(k)
         xpByKey.remove(k)
         mosqueByKey.remove(k)
         gemsByKey.remove(k)
         prefs.edit()
             .remove(DONE_PREFIX + k)
+            .remove(EVIDENCE_PREFIX + k)
             .remove(XP_PREFIX + k)
             .remove(MOSQUE_PREFIX + k)
             .remove(GEMS_PREFIX + k)
             .apply()
+        journal.append("UNDO_DONE", k, previousLevel)
         revision++
     }
+
+    /** Bukti pencatatan satu shalat (null untuk catatan lama/tidak tercatat). */
+    fun evidenceFor(dayKey: String, kind: PrayerKind): EntryEvidence? {
+        revision
+        return evidenceByKey[key(dayKey, kind)]
+    }
+
+    fun integrityLevelFor(dayKey: String, kind: PrayerKind): IntegrityLevel =
+        evidenceFor(dayKey, kind)?.level ?: IntegrityLevel.LEGACY
+
+    /** Tandai ulang jangkar jam (pengguna menyatakan jam perangkat sudah benar). */
+    fun recordClockReanchor() {
+        ClockGuard.reanchor(appContext)
+        journal.append("CLOCK_REANCHOR", "clock", "user")
+        revision++
+    }
+
+    /** Verifikasi rantai jurnal: false bila ada baris yang diubah/disisipi/dihapus. */
+    fun journalVerified(): Boolean = journal.verify()
+
+    /** Catat peristiwa generik ke jurnal (mis. saksi menerbitkan atestasi di perangkat ini). */
+    fun recordEvent(event: String, subject: String, detail: String = "") {
+        journal.append(event, subject, detail)
+    }
+
+    /**
+     * Lampirkan atestasi saksi jamaah pada catatan [kind] hari [dayKey].
+     * Memverifikasi: entri ada, shalat/hari cocok, tanda tangan saksi sah,
+     * kode cocok dengan kode perangkat ini pada jendela yang sama, bukan
+     * saksi-diri, dan atestasi masih segar. Sukses menaikkan level
+     * RECORDED → WITNESSED (VERIFIED_MOSQUE tidak berubah) dan mencatat
+     * nama masjid saksi bila entri manual belum memilikinya.
+     */
+    fun attachWitness(
+        dayKey: String,
+        kind: PrayerKind,
+        att: WitnessAttestation,
+        nowMs: Long = System.currentTimeMillis(),
+    ): AttachOutcome {
+        val k = key(dayKey, kind)
+        if (done[k] != true) {
+            return AttachOutcome(false, "Shalat itu belum tercatat hari ini.")
+        }
+        val evidence = evidenceByKey[k]
+            ?: return AttachOutcome(false, "Catatan lama tanpa bukti pencatatan tidak dapat dilampiri saksi.")
+        if (att.kind != kind.name || att.dayKey != dayKey) {
+            return AttachOutcome(false, "Atestasi tidak cocok dengan shalat/hari yang dipilih.")
+        }
+        if (!WitnessRules.verify(att)) {
+            return AttachOutcome(false, "Tanda tangan saksi tidak sah — teks atestasi mungkin diubah.")
+        }
+        if (att.witnessThumbprint == DeviceSigningKey.thumbprint(appContext)) {
+            return AttachOutcome(false, "Tidak dapat menyaksikan diri sendiri.")
+        }
+        val expected = WitnessRules.codeFor(
+            presenterPublicKeyB64 = DeviceSigningKey.publicKeyB64(appContext),
+            mosqueName = att.mosqueName,
+            kind = kind.name,
+            dayKey = dayKey,
+            windowSec = att.windowSec,
+        )
+        if (expected != att.code) {
+            return AttachOutcome(false, "Kode masjid tidak cocok dengan kode perangkat ini pada jendela itu.")
+        }
+        if (!WitnessRules.isFresh(att, nowMs)) {
+            return AttachOutcome(false, "Atestasi sudah terlalu lama (lebih dari 60 menit). Minta saksi menerbitkan ulang.")
+        }
+        val updated = evidence.copy(
+            mosqueName = evidence.mosqueName ?: att.mosqueName,
+            witnessThumbprint = att.witnessThumbprint,
+            witnessName = att.witnessName,
+            witnessWindowSec = att.windowSec,
+            level = if (evidence.level == IntegrityLevel.RECORDED) {
+                IntegrityLevel.WITNESSED
+            } else {
+                evidence.level
+            },
+        )
+        evidenceByKey[k] = updated
+        prefs.edit().putString(EVIDENCE_PREFIX + k, updated.encode()).apply()
+        journal.append("WITNESS_ATTACHED", k, att.witnessThumbprint)
+        revision++
+        return AttachOutcome(true, "Atestasi saksi ${att.witnessName} dilampirkan pada ${kind.label}.")
+    }
+
+    /**
+     * Bangun laporan [days] hari terakhir (termasuk [todayKey]) bertanda
+     * tangan kunci perangkat. Peristiwa REPORT_SIGNED ditambahkan ke
+     * jurnal *sesudah* hash kepala laporan diukur, sehingga hash di
+     * laporan adalah keadaan jurnal tepat sebelum laporan dibuat.
+     */
+    fun buildSignedReport(todayKey: String, days: Int): SignedReport {
+        val today = runCatching { LocalDate.parse(todayKey) }.getOrNull()
+            ?: LocalDate.now()
+        val end = today.toString()
+        val start = today.minusDays((days.coerceIn(1, 366) - 1).toLong()).toString()
+        val entries = done.asSequence()
+            .filter { it.value }
+            .map { it.key.substringBefore('|') to (evidenceByKey[it.key]?.level ?: IntegrityLevel.LEGACY) }
+            .toList()
+        val counts = IntegrityRules.countByLevel(entries, start, end)
+        fun inRange(day: String): Boolean = day in start..end
+        val amalanInPeriod = amalanDone.count { it.value && inRange(it.key.substringBefore('|')) }
+        val xpInPeriod = xpByKey.entries
+            .filter { inRange(it.key.substringBefore('|')) }.sumOf { it.value } +
+            amalanXp.entries.filter { inRange(it.key.substringBefore('|')) }.sumOf { it.value } +
+            dailyBonus.entries.filter { inRange(it.key) }.sumOf { it.value }
+        val draft = SignedReport(
+            generatedAtMs = System.currentTimeMillis(),
+            startDayKey = start,
+            endDayKey = end,
+            totalPrayers = counts.values.sum(),
+            verifiedMosque = counts[IntegrityLevel.VERIFIED_MOSQUE] ?: 0,
+            recorded = counts[IntegrityLevel.RECORDED] ?: 0,
+            witnessed = counts[IntegrityLevel.WITNESSED] ?: 0,
+            qadha = counts[IntegrityLevel.QADHA] ?: 0,
+            clockSuspect = counts[IntegrityLevel.CLOCK_SUSPECT] ?: 0,
+            legacy = counts[IntegrityLevel.LEGACY] ?: 0,
+            amalanCount = amalanInPeriod,
+            xpInPeriod = xpInPeriod,
+            streakNow = streak(end),
+            bestStreak = bestStreak(),
+            journalSize = journal.size(),
+            journalHead = journal.headHash(),
+            journalVerified = journal.verify(),
+            signatureB64 = "",
+            publicKeyB64 = "",
+        )
+        val signed = SignedReportCodec.sign(draft, DeviceSigningKey.keyPair(appContext))
+        journal.append("REPORT_SIGNED", "$start..$end")
+        return signed
+    }
+
+    /** Hari aktif untuk streak: catatan qadha tidak dihitung. */
+    private fun activeDayKeys(): Set<String> =
+        done.asSequence()
+            .filter { it.value }
+            .filter { evidenceByKey[it.key]?.level != IntegrityLevel.QADHA }
+            .map { it.key.substringBefore('|') }
+            .toHashSet()
 
     // ------------------------------------------------------------ Nilai (XP)
 
@@ -281,10 +451,7 @@ class ProgressStore(context: Context) {
     /** Rangkaian terpanjang yang pernah dicapai (termasuk hari beku). */
     fun bestStreak(): Int {
         revision
-        val active = done.asSequence()
-            .filter { it.value }
-            .map { it.key.substringBefore('|') }
-            .toHashSet()
+        val active = activeDayKeys().toMutableSet()
         active += frozenByKey.keys
         return ProgressRules.bestStreak(active)
     }
@@ -294,10 +461,14 @@ class ProgressStore(context: Context) {
         return frozenByKey[dayKey] == true
     }
 
-    /** Hari itu terhitung aktif bila ada shalat tercatat atau dibekukan. */
+    /** Hari itu terhitung aktif bila ada shalat tercatat (bukan qadha) atau dibekukan. */
     fun dayActive(dayKey: String): Boolean {
         revision
-        return completedCount(dayKey) > 0 || frozenByKey[dayKey] == true
+        if (frozenByKey[dayKey] == true) return true
+        return WAJIB.any { kind ->
+            val k = key(dayKey, kind)
+            done[k] == true && evidenceByKey[k]?.level != IntegrityLevel.QADHA
+        }
     }
 
     /**
@@ -312,6 +483,7 @@ class ProgressStore(context: Context) {
         if (!spendGems(FREEZE_COST)) return false
         frozenByKey[yesterday] = true
         prefs.edit().putBoolean(FROZEN_PREFIX + yesterday, true).apply()
+        journal.append("FREEZE", yesterday)
         revision++
         return true
     }
@@ -319,7 +491,9 @@ class ProgressStore(context: Context) {
     /** Buka peti harian: semua misi harian selesai dan belum diklaim hari ini. */
     fun claimChest(questsComplete: Boolean, dayKey: String): Int {
         if (!ProgressRules.canClaimChest(questsComplete, chestClaimed(dayKey))) return 0
-        return awardGems(dayKey, "chest", CHEST_GEMS)
+        val gained = awardGems(dayKey, "chest", CHEST_GEMS)
+        if (gained > 0) journal.append("CLAIM_CHEST", dayKey)
+        return gained
     }
 
     fun mosqueNameFor(dayKey: String, kind: PrayerKind): String? {
@@ -392,10 +566,7 @@ class ProgressStore(context: Context) {
 
     fun streak(todayKey: String): Int {
         revision
-        val activeDays = done.asSequence()
-            .filter { it.value }
-            .map { it.key.substringBefore('|') }
-            .toHashSet()
+        val activeDays = activeDayKeys().toMutableSet()
         activeDays += frozenByKey.keys
         return ProgressRules.streak(activeDays, todayKey)
     }
@@ -434,6 +605,7 @@ class ProgressStore(context: Context) {
         )
 
         private const val DONE_PREFIX = "done_"
+        private const val EVIDENCE_PREFIX = "evidence_"
         private const val CELEBRATED_PREFIX = "celebrated_"
         private const val XP_PREFIX = "xp_"
         private const val MOSQUE_PREFIX = "mosque_"

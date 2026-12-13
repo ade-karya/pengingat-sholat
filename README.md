@@ -86,10 +86,35 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
 - **Deteksi masjid saat jam shalat (opt-in)**: bila sakelar di Pengaturan diaktifkan dan izin lokasi
   “selalu” diberikan, lokasi dibaca satu kali per pemeriksaan pada rentang **adzan → Ba'diyah selesai**
   (Subuh ±20 mnt, Dzuhur ±35 mnt, Jumat ±30 mnt, Ashar ±25 mnt, Maghrib ±20 mnt, Isya ±30 mnt;
-  pemeriksaan saat adzan, +10 menit, dan 3 menit sebelum rentang berakhir). Berada dalam ±250 m dari
-  masjid (data OpenStreetMap) mencatatkan nama masjidnya pada baris shalat itu. Tombol
-  “Saya di masjid sekarang” di Beranda memakai izin “saat aplikasi dibuka” dan memeriksa shalat
-  terakhir yang waktunya sudah masuk
+  pemeriksaan saat adzan, +10 menit, dan 3 menit sebelum rentang berakhir). Pencatatan masjid hanya
+  terjadi bila **≥2 sampel GPS asli berbeda waktu** berada dalam ±250 m dari masjid yang sama (data
+  OpenStreetMap); GPS palsu (mock), akurasi >100 m, dan fix kedaluwarsa (>2 menit) tidak dihitung
+  untuk verifikasi. Tombol “Saya di masjid sekarang” di Beranda memakai izin “saat aplikasi dibuka”,
+  memeriksa shalat terakhir yang waktunya sudah masuk, dan mengambil sampai 3 sampel berjeda ±20 detik
+- **Integritas catatan di perangkat**: setiap catatan fardhu menyimpan bukti (sumber manual/GPS,
+  waktu jam dinding + mononik, drift jam, akurasi/mock GPS, jumlah sampel, nama masjid) dan diberi
+  tingkat kepercayaan yang tampil di baris shalat (“Tercatat sendiri”, “Terverifikasi”, “jam meragukan”,
+  “qadha”). Jangkar jam membandingkan jam dinding dengan waktu mononik: lompatan jam tidak wajar membuat
+  catatan baru berstatus meragukan tanpa XP sampai jam ditandai ulang di Pengaturan → Masjid & Nilai.
+  Pencatatan hanya diterima untuk hari ini/kemarin (qadha tanpa XP/streak). Seluruh peristiwa
+  (catat, batal, beku, peti, tandai ulang jam) masuk jurnal append-only berantai HMAC-SHA256
+  (kunci Android Keystore) sehingga sisipan/penghapusan/edit diam-diam merusak rantai. Ini menaikkan
+  biaya manipulasi dan memudahkan deteksi — bukan jaminan mutlak pada perangkat milik pengguna sendiri
+- **Kode masjid berputar & bukti saksi jamaah**: penyaji menampilkan kode 6 digit yang berganti tiap
+  menit (diturunkan dari kunci publik perangkat, nama masjid, shalat, dan jendela menit). Saksi di
+  masjid mengetik kode itu; aplikasinya menerbitkan atestasi bertanda tangan ECDSA (kode, masjid, shalat,
+  waktu, sidik jari kunci saksi). Penyaji melampirkannya — aplikasi memverifikasi tanda tangan,
+  mencocokkan kode pada jendela yang sama, menolak saksi-diri dan atestasi basi (>60 menit) — sehingga
+  catatan naik menjadi “Disaksikan jamaah”. Sejak v1.7.0 kode juga ditampilkan sebagai **QR berputar**
+  dan saksi dapat **memindainya dengan kamera** (CameraX + ML Kit bundled; izin kamera hanya diminta
+  saat tombol pindai ditekan, dan mengetik kode tetap berfungsi bila izin ditolak)
+- **Laporan bertanda tangan untuk wali/guru**: Pengaturan → Masjid & Nilai dapat membuat laporan
+  7/30 hari (hitungan per tingkat integritas, amalan, XP periode, streak, ukuran+hash kepala jurnal
+  dan status rantainya) yang ditandatangani kunci EC perangkat (Android Keystore), lalu disalin/
+  dibagikan sebagai teks. Penerima mana pun dapat memeriksanya lewat “Periksa laporan yang saya
+  terima”: tanda tangan, isi ringkasan, dan apakah laporan berasal dari perangkat ini. Tanda tangan
+  membuktikan laporan asli dari kunci perangkat itu dan tidak diubah — kejujuran isi tetap dibaca
+  dari tingkat integritasnya
 - **Layar Sunnah per kategori**: Rawatib harian, Shalat malam, Dhuha & pagi, Saat dibutuhkan —
   tiap kategori dilengkapi “Praktik para sahabat” bersumber, lalu detail pengingat & dalilnya
 - Pilihan jam Tahajjud dihitung dari awal sepertiga malam terakhir lokasi (jam aktual, bukan jam tetap)
@@ -155,16 +180,19 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── IslamicCalendar.kt   # kalender Hijriah tabular + arah kiblat
 │   ├── Data.kt              # kota Indonesia & dunia, dalil, info sunnah + kategori & praktik sahabat
 │   ├── Amalan.kt            # 12 amalan pendamping, kunci waktu, janji & sumber, aturan puasa
+│   ├── Integrity.kt         # bukti entri, tingkat integritas, jangkar jam, jurnal HMAC berantai
+│   ├── SignedReport.kt      # laporan periode bertanda tangan ECDSA + kunci perangkat (Keystore)
+│   ├── Witness.kt           # kode masjid berputar & atestasi saksi jamaah
 │   ├── Surga.kt             # janji akhirat: rahmat, derajat amal, 100 tingkat, Firdaus & taman surga
 │   ├── Schedule.kt          # menyusun pengingat wajib+sunnah harian (termasuk Jumat & Ramadhan)
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
-│   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid
-├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck
+│   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid, bukti & integritas
+├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck, MosqueVerification
 ├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
 ├── widget/                  # widget layar utama
-└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat
+└── ui/                      # tema Duolingo-inspired, komponen, Beranda, Sunnah, Dalil, Pengaturan, Kiblat, IntegrityTools, QrCode, QrScanner
 ```
 
 ## Lisensi & penggunaan
@@ -179,8 +207,71 @@ awalan `game_`. Teks atribusi lengkap serta daftar berkas ada di
 `licenses/OpenMoji-CC-BY-SA-4.0.txt`; atribusi juga ditampilkan di Pengaturan.
 Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
+## Server verifikasi Firebase (opsional, Fase 4)
+
+Backend tanda terima memakai **Firebase CLI saja** dan **hanya kuota gratis (Spark)** di proyek
+**`riau-education`** (proyek khusus lain tidak dipakai agar jumlah proyek tidak bertambah):
+karena deploy Cloud Functions apa pun (Gen1/Gen2) pada proyek Spark baru kini dikunci Blaze di
+API build-nya, logika dipindah ke klien + **Firestore langsung** — tanpa Cloud Functions dan
+tanpa Auth (Anonymous Auth juga dikunci billing melalui Identity Platform untuk proyek baru).
+
+- Aplikasi menyimpan tanda terima sebagai log **berantai-hash SHA-256 di Firestore**
+  (`receipts/{seq}` + `meta/receiptChain`) dalam satu batch; `firestore.rules` menegakkan
+  susunan rantai (create-only, seq berurutan, `prevHash` menyambung ke meta, `serverAt` dari
+  server) dan melarang update/delete. Rules ini adalah **gabungan**: aturan existing aplikasi
+  Riau Education (auth per user + backups) dipertahankan — catch-all lama dipersempit memakai
+  segmen pertama agar tidak mencakup `receipts`/`meta`. **Jangan deploy `firestore.rules` repo
+  ini ke proyek lain tanpa meninjau bagian existing tersebut.**
+- Integritas kriptografis diverifikasi pembaca: `ReceiptChain.verify` memeriksa urutan & hash,
+  dan setiap laporan di dalam rantai diverifikasi tanda tangannya (`SignedReportCodec.verify`).
+  Ini bukti *tamper-evident* (suntingan, penghapusan, percabangan terdeteksi), bukan tanda
+  tangan server — konsekuensi jujur dari batas Spark. Folder `functions/` berisi implementasi
+  Gen1 setara sebagai jalur opsional bila proyek di-upgrade ke Blaze kelak; ia **tidak**
+  dideploy pada jalur gratis ini.
+- Hosting hanya untuk halaman penjelasan di site khusus `pengingat-sholat-riau.web.app`
+  (site default `riau-education.web.app` tidak disentuh). `app/google-services.json` adalah
+  konfigurasi aplikasi Android `id.attauhid.sholatku` milik proyek `riau-education`.
+
+```bash
+npm i -g firebase-tools
+firebase login                # login web akun Google (browser); di headless: login --no-localhost
+firebase use riau-education
+firebase deploy --only hosting,firestore:rules
+firebase emulators:start      # uji lokal: firestore 8080, hosting 5000 (functions 5001 opsional)
+```
+
+**Pembatasan gratis yang dijaga kode:** tidak ada layanan berbayar yang dipanggil; teks laporan
+per tanda terima≤ 8 KiB (rules); satu batch = 2 tulis Firestore per tanda terima, jauh di bawah
+kuota tulis harian Spark untuk skala komunitas; hosting hanya statis. Di aplikasi, simpan/
+periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tanda terima Firestore”.
+
 ## Riwayat rilis
 
+- **v2.0.0** — Fase 4 dirombak khusus Spark/gratis di proyek **`riau-education`**: tanda terima
+  kini log berantai-hash langsung di Firestore dari aplikasi (rules gabungan: aturan existing
+  Riau Education dipertahankan + ledger receipts/meta create-only), tanpa Cloud Functions/Auth
+  (keduanya dikunci Blaze untuk proyek baru); hosting di site khusus `pengingat-sholat-riau`.
+  Kode Gen1 di `functions/` dipertahankan sebagai jalur opsional Blaze. Protokol HTTP lama digantikan.
+- **v1.9.0** — Fase 4 dipindah ke Firebase CLI saja, **khusus kuota gratis (Spark)**: Cloud Functions
+  **Gen1** + Firestore (log tanda terima berantai) di balik Firebase Hosting `/v1/**`, kunci server
+  via `functions:config` (tanpa Secret Manager/Blaze), penjaga kuota anti-abuse (body ≤64 KiB,
+  ≤500 laporan/kunci/hari), deploy/emulator via firebase-tools. Server Java v1.8.0 digantikan;
+  protokol & format laporan aplikasi tidak berubah.
+- **v1.8.0** — Fase 4: server verifikasi referensi (Java stdlib) + klien opt-in di aplikasi
+  (kirim laporan manual, pinning kunci server, verifikasi tanda terima ECDSA, log berantai
+  server). Tetap tanpa akun/unggahan otomatis; cleartext hanya localhost/emulator.
+- **v1.7.0** — Fase 3: QR kode masjid berputar (tampil via ZXing) dan pemindaian QR saksi dengan kamera
+  (CameraX + ML Kit bundled) yang mengisi masjid/shalat/kode/jendela secara otomatis; izin kamera
+  hanya saat tombol pindai ditekan, alur ketik manual tetap ada sepenuhnya.
+- **v1.6.0** — Fase 2 integritas: kode masjid berputar 60 detik + bukti saksi jamaah bertanda tangan
+  ECDSA dua perangkat (verifikasi kode/jendela/kesegaran, tolak saksi-diri; level “Disaksikan jamaah”,
+  bukti v2 kompatibel v1) dan laporan 7/30 hari bertanda tangan kunci EC perangkat (Android Keystore)
+  dengan pemeriksaan tanda tangan di perangkat penerima. Tanpa izin/akun/server baru.
+- **v1.5.0** — integritas catatan Fase 1: bukti per entri (sumber, jam dinding+mononik, drift, akurasi/mock,
+  sampel) dengan tingkat kepercayaan tampil di UI; verifikasi masjid wajib 2 sampel GPS asli berbeda waktu
+  (mock/akurasi buruk/fix kedaluwarsa ditolak); jangkar jam anti-manipulasi dengan status “jam meragukan”
+  dan tandai-ulang di Pengaturan; jendela pencatatan hari ini/kemarin (qadha tanpa XP/streak); jurnal
+  peristiwa append-only berantai HMAC-SHA256 (Android Keystore). Tanpa izin/akun/server baru.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,
