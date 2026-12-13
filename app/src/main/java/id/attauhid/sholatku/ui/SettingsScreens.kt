@@ -2124,9 +2124,9 @@ private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onClic
 private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {

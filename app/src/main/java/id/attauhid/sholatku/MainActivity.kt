@@ -546,7 +546,7 @@ private fun FitnessBottomBar(
             ) {
                 FitnessTabIcon(Tab.BERANDA, selected == Tab.BERANDA, onSelect)
                 FitnessTabIcon(Tab.SUNNAH, selected == Tab.SUNNAH, onSelect)
-                Spacer(Modifier.width(76.dp))
+                Spacer(Modifier.width(64.dp))
                 FitnessTabIcon(Tab.DALIL, selected == Tab.DALIL, onSelect)
                 FitnessTabIcon(Tab.KIBLAT, selected == Tab.KIBLAT, onSelect)
                 FitnessTabIcon(Tab.ATUR, selected == Tab.ATUR, onSelect)
@@ -554,7 +554,7 @@ private fun FitnessBottomBar(
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = (-14).dp)
+                    .offset(y = (-38).dp)
                     .size(76.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -562,7 +562,11 @@ private fun FitnessBottomBar(
                     Modifier
                         .padding(8.dp)
                         .size(60.dp)
-                        .shadow(16.dp, CircleShape)
+                        .shadow(
+                            16.dp, CircleShape, clip = false,
+                            spotColor = Color(0xFF2633C5).copy(alpha = 0.4f),
+                            ambientColor = Color(0xFF2633C5).copy(alpha = 0.4f),
+                        )
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
@@ -576,7 +580,7 @@ private fun FitnessBottomBar(
                         Icons.Filled.Mosque,
                         contentDescription = "Saya di masjid sekarang",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(32.dp),
                     )
                 }
             }

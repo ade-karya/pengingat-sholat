@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbSunny
@@ -78,8 +80,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -337,44 +341,103 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         }
 
         item {
-            ChunkyCard(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                shadowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconMedallion(
-                        Icons.Filled.NotificationsActive,
-                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f),
-                        tint = MaterialTheme.colorScheme.primary,
-                        size = 44.dp,
+            // WorkoutView template Fitness App: kartu gradien biru tua
+            // (#2633C5 -> #6F56E8) sudut kanan-atas 68dp, label kecil,
+            // judul 20sp, lalu baris bawah berisi ikon timer + teks dan
+            // tombol panah lingkaran putih. Isinya sunnah berikutnya;
+            // panah membuka kategori sunnah itu di daftar bawah.
+            val nextCategory = activeNext?.let { reminder ->
+                SunnahCategories.all.firstOrNull { category ->
+                    category.infoIds.any { reminder.id.startsWith("sunnah_${it}_") }
+                }
+            }
+            val workoutShape = RoundedCornerShape(
+                topStart = 8.dp,
+                bottomStart = 8.dp,
+                bottomEnd = 8.dp,
+                topEnd = 68.dp,
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .shadow(8.dp, workoutShape, clip = false, spotColor = Color(0xFF2633C5).copy(alpha = 0.4f))
+                    .clip(workoutShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF2633C5), Color(0xFF6F56E8)),
+                            start = androidx.compose.ui.geometry.Offset.Zero,
+                            end = androidx.compose.ui.geometry.Offset.Infinite,
+                        )
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "$enabledCount pengingat aktif",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    .padding(16.dp),
+            ) {
+                Column {
+                    Text(
+                        if (activeNext != null) "Sunnah berikutnya" else "Pengingat sunnah",
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        activeNext?.title ?: "$enabledCount pengingat aktif",
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        color = Color.White,
+                        minLines = 2,
+                    )
+                    Spacer(Modifier.height(32.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Schedule,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
                         )
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            if (activeNext != null) {
+                                val diffSec = ((activeNext.triggerMillis - now).coerceAtLeast(0) / 1000L).toInt()
+                                val h = diffSec / 3600
+                                val m = (diffSec % 3600) / 60
+                                val sec = diffSec % 60
+                                val countdown = if (h > 0) {
+                                    String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, sec)
+                                } else {
+                                    String.format(java.util.Locale.US, "%02d:%02d", m, sec)
+                                }
+                                "${Formatters.time(activeNext.triggerMillis, store.timeZone)} • dalam $countdown"
+                            } else {
+                                "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal"
+                            },
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            color = Color.White,
+                            modifier = Modifier.padding(end = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    if (activeNext != null) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                "Berikutnya",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                            )
-                            Text(
-                                Formatters.time(activeNext.triggerMillis, store.timeZone),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .shadow(8.dp, CircleShape, clip = false, spotColor = Color.Black.copy(alpha = 0.4f))
+                                .clip(CircleShape)
+                                .background(Color(0xFFFAFAFA))
+                                .clickable(enabled = nextCategory != null) {
+                                    expandedCategory = nextCategory?.id ?: expandedCategory
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = if (nextCategory != null) "Buka kategori ${nextCategory.title}" else "Tidak ada sunnah berikutnya",
+                                tint = Color(0xFF6F56E8),
+                                modifier = Modifier.size(44.dp),
                             )
                         }
                     }
@@ -703,9 +766,10 @@ private fun PracticeSection(practices: List<SahabatPractice>) {
     var showAll by rememberSaveable(practices.size) { mutableStateOf(false) }
     val visible = if (showAll) practices else practices.take(2)
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
+        shadowElevation = 2.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -796,14 +860,10 @@ private fun SunnahItem(
 ) {
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (expanded) MaterialTheme.colorScheme.surfaceVariant
         else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.5.dp,
-            if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-            else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        shadowElevation = if (expanded) 6.dp else 4.dp,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
@@ -1020,9 +1080,10 @@ private fun SunnahItem(
 @Composable
 private fun DalilBlock(d: Dalil, showTitle: Boolean = false) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1090,9 +1151,9 @@ private fun dalilGroupSubtitle(group: String): String = when (group) {
 @Composable
 private fun DalilGroupHeader(group: String, count: Int) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        shadowElevation = 3.dp,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {

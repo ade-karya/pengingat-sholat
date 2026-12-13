@@ -83,7 +83,7 @@ import kotlin.math.sin
 @Composable
 fun ChunkyCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(8.dp),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     shadowColor: Color = borderColor,
@@ -713,9 +713,10 @@ fun ArabicText(
 fun QuoteBlock(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
             Box(
@@ -746,7 +747,6 @@ fun StatCard(
     ChunkyCard(
         modifier = modifier,
         contentPadding = PaddingValues(12.dp),
-        shape = RoundedCornerShape(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconMedallion(icon, size = 38.dp)
