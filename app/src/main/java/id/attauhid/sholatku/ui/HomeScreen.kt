@@ -2571,25 +2571,19 @@ private fun PrayerMissionRow(
     val container by animateColorAsState(
         targetValue = when {
             done -> MaterialTheme.colorScheme.primaryContainer
-            isNext -> MaterialTheme.colorScheme.surfaceVariant
             else -> MaterialTheme.colorScheme.surface
         },
         animationSpec = tween(220),
         label = "missionRowColor",
     )
+    // Baris template: borderless, bayangan lembut, lingkaran ikon
+    // berwarna aksen shalat, dan bilah aksen vertikal di tepi kiri.
     Surface(
         onClick = onClick,
         enabled = available || done,
         shape = RoundedCornerShape(18.dp),
         color = container,
-        border = BorderStroke(
-            2.dp,
-            when {
-                done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                isNext -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                else -> MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        shadowElevation = if (isNext || done) 4.dp else 2.dp,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
@@ -2597,11 +2591,22 @@ private fun PrayerMissionRow(
             Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        if (isNext || done) accent
+                        else accent.copy(alpha = 0.35f)
+                    )
+            )
+            Spacer(Modifier.width(10.dp))
             GameBadge(
                 resId = prayerArt(kind),
-                container = MaterialTheme.colorScheme.surface,
-                borderColor = accent.copy(alpha = 0.28f),
-                size = 38.dp,
+                container = accent.copy(alpha = 0.16f),
+                borderColor = accent.copy(alpha = 0.10f),
+                size = 42.dp,
                 contentDescription = label,
             )
             Spacer(Modifier.width(10.dp))
@@ -2635,7 +2640,6 @@ private fun PrayerMissionRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         Formatters.time(at, tz),
-                        fontFamily = SerifFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                         lineHeight = 19.sp,
@@ -4117,26 +4121,21 @@ private fun AmalanRow(
     val accent = amalanAccent(item.period)
     val container by animateColorAsState(
         targetValue = when {
-            done -> MaterialTheme.colorScheme.secondaryContainer
+            done -> accent.copy(alpha = 0.14f)
             available -> MaterialTheme.colorScheme.surface
             else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         },
         animationSpec = tween(220),
         label = "amalanRowColor",
     )
+    // Baris template: borderless dengan bayangan lembut dan bilah aksen
+    // vertikal; lingkaran ikon sudah berwarna aksen periode amalan.
     Surface(
         onClick = onClick,
         enabled = available || done,
         shape = RoundedCornerShape(18.dp),
         color = container,
-        border = BorderStroke(
-            1.5.dp,
-            when {
-                done -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
-                available -> MaterialTheme.colorScheme.outlineVariant
-                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f)
-            },
-        ),
+        shadowElevation = if (done || available) 3.dp else 0.dp,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
@@ -4144,10 +4143,21 @@ private fun AmalanRow(
             Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        if (done || available) accent
+                        else accent.copy(alpha = 0.35f)
+                    )
+            )
+            Spacer(Modifier.width(10.dp))
             GameBadge(
                 resId = amalanArt(item),
-                container = accent.copy(alpha = if (done) 0.20f else 0.13f),
-                borderColor = accent.copy(alpha = 0.22f),
+                container = accent.copy(alpha = if (done) 0.22f else 0.16f),
+                borderColor = accent.copy(alpha = 0.10f),
                 size = 42.dp,
                 contentDescription = item.title,
             )
