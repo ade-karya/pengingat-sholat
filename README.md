@@ -181,6 +181,7 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.4.4** — pembaruan v1.4.3: login OpenStreetMap via OAuth resmi di browser (password tidak pernah masuk aplikasi; token sesi tersimpan terenkripsi di perangkat) dengan Client ID terpasang, sehingga titik masjid yang belum terpetakan dapat dibuat langsung atas nama akun Anda lewat API OSM (selain catatan OSM tanpa akun, editor OSM, dan Google Maps). Selebihnya sama dengan v1.4.3 di atasnya.
 - **v1.4.3** — rilis perbaikan di atas v1.4.2: **deteksi masjid diperbaiki** (penyebabnya server
   Overpass tunggal `overpass-api.de` sering membalas 502 “at capacity”). Pencarian masjid
   OpenStreetMap kini memakai beberapa server Overpass dengan failover otomatis (termasuk server
