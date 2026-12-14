@@ -380,6 +380,17 @@ periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tand
 
 ## Riwayat rilis
 
+- **v1.4.3** — rilis perbaikan deteksi masjid & Pengaturan bertingkat: pencarian masjid
+  OpenStreetMap kini memakai beberapa server Overpass dengan failover otomatis (termasuk
+  server regional Asia), cadangan Photon/OSM bila semua server sibuk, cache yang tetap
+  dipakai saat internet mati, serta pesan yang membedakan “tidak ada masjid terpetakan
+  dalam 1 km” dari “layanan peta tidak dapat dihubungi”. Pemeriksaan manual memakai waktu
+  tunggu GPS lebih longgar dan boleh memakai lokasi terakhir yang masih wajar, tetapi
+  verifikasi tetap 2 sampel GPS asli berbeda waktu, bukan mock, akurasi ≤100 m, radius
+  ±250 m. Deteksi otomatis pada jam shalat yang kekurangan izin “Selalu” kini memberi
+  kabar, tidak lagi gagal senyap. Layar **Pengaturan** dipecah menjadi halaman utama
+  berbasis kartu kategori dan halaman detail per kategori dengan tombol kembali; seluruh
+  pengaturan lama tetap tersedia. Tanpa perubahan hisab, jadwal, alarm, atau data pengguna.
 - **v2.4.0** — struktur template **Fitness App** disesuaikan satu per satu ke semua fitur
   (bahasa visual v2.3.0 dipertahankan): bilah bawah **BottomBarView** di ponsel dengan tombol
   tengah gradien untuk cek masjid, app bar atas kartu putih radius 32dp, hero shalat berikutnya
