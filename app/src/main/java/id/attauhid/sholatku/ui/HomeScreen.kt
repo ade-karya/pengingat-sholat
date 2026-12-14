@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -161,6 +162,7 @@ import id.attauhid.sholatku.alarm.AlarmHealth
 import id.attauhid.sholatku.alarm.KhusyukManager
 import id.attauhid.sholatku.data.prayerTimesFor
 import id.attauhid.sholatku.location.MosqueCheck
+import id.attauhid.sholatku.location.OsmContribution
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -296,6 +298,7 @@ fun HomeScreen(
     var flyAmount by remember { mutableIntStateOf(0) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
+    var osmPending by remember { mutableStateOf<OsmPendingMosque?>(null) }
     var sessionAmalan by remember { mutableStateOf<Amalan?>(null) }
     var postPrayerKind by remember { mutableStateOf<PrayerKind?>(null) }
     var showNiatCheck by remember { mutableStateOf(false) }
@@ -555,6 +558,11 @@ fun HomeScreen(
                 result.message,
                 positive = result.atMosque || result.xpGained > 0,
             )
+            val lat = result.searchLatitude
+            val lon = result.searchLongitude
+            if (!result.atMosque && lat != null && lon != null) {
+                osmPending = OsmPendingMosque(lat, lon, result.nearest?.name)
+            }
         }
     }
 
@@ -1224,6 +1232,14 @@ fun HomeScreen(
 
     selected?.let { reminder ->
         ReminderDialog(reminder = reminder, tz = tz, onDismiss = { selected = null })
+    }
+
+    osmPending?.let { pending ->
+        OsmContributionDialog(
+            pending = pending,
+            onDismiss = { osmPending = null },
+            onFeedback = { msg, positive -> feedback = Feedback(msg, positive = positive) },
+        )
     }
 
     sessionAmalan?.let { item ->
@@ -2184,6 +2200,159 @@ private fun HomeTopBar(
  * Pemilih halaman Beranda: empat tab kartu yang ramah jari, menempel di
  * bawah HomeTopBar saat daftar digulir. Warna mengikuti tema (aksen biru).
  */
+private data class OsmPendingMosque(
+    val latitude: Double,
+    val longitude: Double,
+    val nearestName: String?,
+)
+
+/**
+ * Dialog kontribusi titik masjid yang belum terpetakan: kirim catatan OSM
+ * (tanpa akun), buka editor OSM, atau tambahkan di Google Maps. Hanya
+ * catatan OSM yang dikirim langsung oleh aplikasi; dua tombol lain hanya
+ * membuka peta/editor di browser atau aplikasi peta pengguna.
+ */
+@Composable
+private fun OsmContributionDialog(
+    pending: OsmPendingMosque,
+    onDismiss: () -> Unit,
+    onFeedback: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var name by remember(pending) { mutableStateOf("") }
+    var sending by remember(pending) { mutableStateOf(false) }
+    var sentUrl by remember(pending) { mutableStateOf<String?>(null) }
+    var errorMessage by remember(pending) { mutableStateOf<String?>(null) }
+
+    fun openUrl(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            errorMessage = "Tidak dapat membuka browser/peta. Periksa internet lalu coba lagi."
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Tambahkan ke peta") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Di titik Anda (" +
+                        "%.4f, %.4f".format(pending.latitude, pending.longitude) +
+                        ") belum ada masjid terpetakan dalam radius 1 km. " +
+                        "Bantu agar masjid ini ditemukan aplikasi lain dengan mengirim " +
+                        "catatan ke OpenStreetMap, menggambar titiknya di editor OSM, " +
+                        "atau menambahkannya di Google Maps (perlu masuk akun Google " +
+                        "di aplikasi Maps). Koordinat dan nama hanya dikirim ke OSM " +
+                        "saat Anda menekan tombol kirim.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama masjid di lokasi ini") },
+                    placeholder = { Text(pending.nearestName ?: "mis. Masjid Al-Ikhlas") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (sentUrl != null) {
+                    Text(
+                        "Catatan terkirim ke OpenStreetMap. Mapper akan meninjaunya " +
+                            "lalu menambahkannya ke peta. Syukran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                errorMessage?.let { msg ->
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (sentUrl == null) {
+                    ChunkyButton(
+                        text = if (sending) "Mengirim catatan\u2026" else "Kirim catatan ke OpenStreetMap",
+                        onClick = {
+                            if (sending) return@ChunkyButton
+                            sending = true
+                            errorMessage = null
+                            scope.launch {
+                                OsmContribution.createNote(
+                                    pending.latitude, pending.longitude, name.ifBlank { null },
+                                ).fold(
+                                    onSuccess = { url -> sentUrl = url },
+                                    onFailure = { e ->
+                                        errorMessage = "Gagal mengirim catatan" +
+                                            (e.message?.let { ": $it" } ?: ".") +
+                                            " Periksa internet, atau gunakan editor di bawah."
+                                    },
+                                )
+                                sending = false
+                            }
+                        },
+                        icon = Icons.Filled.LocationOn,
+                        enabled = !sending,
+                    )
+                    ChunkyButton(
+                        text = "Buka editor OpenStreetMap",
+                        onClick = {
+                            openUrl(OsmContribution.editorUrl(pending.latitude, pending.longitude))
+                            onFeedback(
+                                "Di editor OSM: tambahkan titik masjid di lokasi Anda, " +
+                                    "beri nama, lalu unggah. Perlu akun OpenStreetMap untuk menyimpan.",
+                                true,
+                            )
+                            onDismiss()
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ChunkyButton(
+                        text = "Tambahkan di Google Maps",
+                        onClick = {
+                            openUrl(OsmContribution.googleMapsUrl(pending.latitude, pending.longitude))
+                            onFeedback(
+                                "Di Google Maps: ketuk Tambahkan tempat bila Anda masuk " +
+                                    "akun Google. Aplikasi ini tidak mengirim data apa pun ke Google.",
+                                true,
+                            )
+                            onDismiss()
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    val url = sentUrl
+                    if (url != null) {
+                        ChunkyButton(
+                            text = "Lihat catatan di OSM",
+                            onClick = { openUrl(url) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (!sending) onDismiss() }) {
+                Text(if (sentUrl != null) "Selesai" else "Tutup")
+            }
+        },
+    )
+}
+
 @Composable
 private fun HomePageSelector(
     selected: HomePage,

@@ -1182,7 +1182,10 @@ private fun MosqueSettingsCard(
                 "palsu (mock), akurasi >100 m, dan fix kedaluwarsa tidak dihitung untuk verifikasi " +
                 "(cek manual tetap bisa). Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan " +
                 "(atau saat menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan " +
-                "berkelanjutan. Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
+                "berkelanjutan. Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan. " +
+                "Bila masjid di lokasi Anda belum terpetakan, tombol cek masjid di Beranda " +
+                "menawarkan untuk mengirim catatan ke OpenStreetMap, membuka editor OSM, atau " +
+                "menambahkannya di Google Maps."
         )
         Spacer(Modifier.height(10.dp))
         ClockIntegritySection()
