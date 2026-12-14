@@ -194,7 +194,7 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
   mengutamakan fix baru. Layar **Pengaturan, Beranda, Sunnah, dan Dalil** dipecah menjadi
   halaman utama berbasis kartu dan halaman detail per kategori dengan tombol kembali —
   semua fitur v1.4.2 tetap tersedia, tanpa perubahan hisab, jadwal, alarm, atau data.
-  Aturan deteksi tetap seperti v1.4.2: berada dalam ±250 m dari masjid OpenStreetMap.
+  Aturan deteksi tetap seperti v1.4.2: berada dalam ±250 m dari masjid OpenStreetMap. Bila masjid di lokasi Anda belum terpetakan, tombol cek masjid di Beranda kini menawarkan kontribusi titik itu: kirim catatan OpenStreetMap (tanpa akun, ditinjau mapper), buka editor OSM untuk menggambar titiknya, atau tambahkan di Google Maps (perlu masuk akun Google di aplikasi Maps; aplikasi tidak memiliki API key Google dan tidak mengirim data ke Google).
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

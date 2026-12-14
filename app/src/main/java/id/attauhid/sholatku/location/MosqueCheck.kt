@@ -41,6 +41,14 @@ data class MosqueCheckResult(
      * per hari — bukan kegagalan senyap seperti sebelumnya.
      */
     val needsBackgroundPermission: Boolean = false,
+    /**
+     * Titik GPS pemeriksaan ini, diisi bila masjid terdekat belum dapat
+     * dipakai untuk pencatatan (tidak ada yang terpetakan / layanan peta
+     * tidak terjangkau / masjid terdekat masih jauh) agar Beranda dapat
+     * menawarkan kontribusi titik itu ke OpenStreetMap.
+     */
+    val searchLatitude: Double? = null,
+    val searchLongitude: Double? = null,
     val message: String,
 )
 
@@ -199,11 +207,15 @@ object MosqueCheck {
         val nearest = when (search) {
             is MosqueSearchResult.Found -> search.mosque
             is MosqueSearchResult.NoneNearby -> return MosqueCheckResult(
+                searchLatitude = location.latitude,
+                searchLongitude = location.longitude,
                 message = "${kind.label}: tidak ada masjid terpetakan di OpenStreetMap dalam radius " +
                     "${MosqueFinder.SEARCH_RADIUS_METERS / 1_000} km dari lokasi Anda. Data OSM " +
                     "bisa belum lengkap; catat shalat secara manual bila sudah menunaikannya.",
             )
             MosqueSearchResult.Unavailable -> return MosqueCheckResult(
+                searchLatitude = location.latitude,
+                searchLongitude = location.longitude,
                 message = "${kind.label}: layanan peta (OpenStreetMap) tidak dapat dihubungi. Periksa " +
                     "koneksi internet lalu coba lagi; shalat tetap dapat dicatat manual.",
             )
@@ -218,6 +230,8 @@ object MosqueCheck {
             }
             return MosqueCheckResult(
                 nearest = nearest,
+                searchLatitude = location.latitude,
+                searchLongitude = location.longitude,
                 message = "$label: masjid terdekat ${nearest.name} berjarak " +
                     "${MosqueFinder.formatDistance(nearest.distanceMeters)}.$cacheNote " +
                     "Catat shalat secara manual bila sudah menunaikannya.",

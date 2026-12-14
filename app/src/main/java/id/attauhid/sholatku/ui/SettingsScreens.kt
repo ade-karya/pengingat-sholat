@@ -648,7 +648,10 @@ private fun MosqueSettingsCard(
                 "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
                 "bonus +20 XP. Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan (atau saat " +
                 "menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan berkelanjutan. " +
-                "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
+                "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan. " +
+                "Bila masjid di lokasi Anda belum terpetakan, tombol cek masjid di Beranda " +
+                "menawarkan untuk mengirim catatan ke OpenStreetMap, membuka editor OSM, atau " +
+                "menambahkannya di Google Maps."
         )
     }
 }
