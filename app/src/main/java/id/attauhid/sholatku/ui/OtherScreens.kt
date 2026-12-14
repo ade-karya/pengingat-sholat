@@ -1,5 +1,6 @@
 package id.attauhid.sholatku.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -7,9 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
@@ -178,8 +180,60 @@ private fun categoryIcon(category: SunnahCategory): ImageVector = when (category
 }
 
 @Composable
+private fun DetailPageHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String? = null,
+    onBack: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                eyebrow.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
-    var expandedCategory by rememberSaveable { mutableStateOf("rawatib") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedItem by rememberSaveable { mutableStateOf<String?>(null) }
     val now = remember { System.currentTimeMillis() }
     val dayStart = ScheduleBuilder.dayStartMillis(now, store)
@@ -227,138 +281,127 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
     // Tanggal Islam malam ini: yang dimulai sejak Maghrib hari ini (untuk Tarawih).
     val hijriTonight = IslamicCalendar.islamicDateOnNightOf(dayStart, store.timeZone)
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            ScreenHeader(
-                eyebrow = "Rawatib & Sunnah",
-                title = "Shalat Sunnah",
-                subtitle = "Dipilih per kategori agar mudah dipindai. Buka kategori untuk melihat waktu, " +
-                    "dalil, dan cara para sahabat menjaganya.",
-            )
-        }
+    val selectedCategory = SunnahCategories.all.firstOrNull { it.id == selectedCategoryId }
+    if (selectedCategory != null) {
+        SunnahCategoryPage(
+            category = selectedCategory,
+            store = store,
+            onChanged = onChanged,
+            onBack = { selectedCategoryId = null },
+            nextTimeFor = { nextTimeFor(it) },
+            expandedItem = expandedItem,
+            onToggleItem = { id -> expandedItem = if (expandedItem == id) null else id },
+            times = times,
+            lastThirdStart = lastThirdStart,
+            nightFajr = nightFajr,
+            nightMaghrib = nightMaghrib,
+            tahajjudOptions = tahajjudOptions,
+            hijriTonight = hijriTonight,
+        )
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                ScreenHeader(
+                    eyebrow = "Rawatib & Sunnah",
+                    title = "Shalat Sunnah",
+                    subtitle = "Dipilih per kategori agar mudah dipindai. Buka kategori untuk melihat waktu, " +
+                        "dalil, dan cara para sahabat menjaganya.",
+                )
+            }
 
-        item {
-            ChunkyCard(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                shadowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconMedallion(
-                        Icons.Filled.NotificationsActive,
-                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f),
-                        tint = MaterialTheme.colorScheme.primary,
-                        size = 44.dp,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "$enabledCount pengingat aktif",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            item {
+                ChunkyCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    shadowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconMedallion(
+                            Icons.Filled.NotificationsActive,
+                            container = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 44.dp,
                         )
-                        Text(
-                            "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                        )
-                    }
-                    if (activeNext != null) {
-                        Column(horizontalAlignment = Alignment.End) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                "Berikutnya",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                            )
-                            Text(
-                                Formatters.time(activeNext.triggerMillis, store.timeZone),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Black,
+                                "$enabledCount pengingat aktif",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
+                            Text(
+                                "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            )
+                        }
+                        if (activeNext != null) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "Berikutnya",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    Formatters.time(activeNext.triggerMillis, store.timeZone),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        items(SunnahCategories.all, key = { it.id }) { category ->
-            SunnahCategoryCard(
-                category = category,
-                expanded = expandedCategory == category.id,
-                onToggle = {
-                    expandedCategory = if (expandedCategory == category.id) "" else category.id
-                },
-                store = store,
-                onChanged = onChanged,
-                nextTimeFor = { nextTimeFor(it) },
-                expandedItem = expandedItem,
-                onToggleItem = { id -> expandedItem = if (expandedItem == id) null else id },
-                times = times,
-                lastThirdStart = lastThirdStart,
-                nightFajr = nightFajr,
-                nightMaghrib = nightMaghrib,
-                tahajjudOptions = tahajjudOptions,
-                hijriTonight = hijriTonight,
-            )
-        }
+            items(SunnahCategories.all, key = { it.id }) { category ->
+                SunnahCategoryHubCard(
+                    category = category,
+                    store = store,
+                    onClick = { selectedCategoryId = category.id },
+                )
+            }
 
-        item {
-            InfoNote(
-                "Penggolongan mu'akkad/ghairu mu'akkad mengikuti pendapat jumhur ulama. " +
-                    "Perbedaan furu'iyah adalah khazanah — pilih yang paling sesuai dengan keyakinan " +
-                    "dan bimbingan guru Anda."
-            )
+            item {
+                InfoNote(
+                    "Penggolongan mu'akkad/ghairu mu'akkad mengikuti pendapat jumhur ulama. " +
+                        "Perbedaan furu'iyah adalah khazanah — pilih yang paling sesuai dengan keyakinan " +
+                        "dan bimbingan guru Anda."
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SunnahCategoryCard(
+private fun SunnahCategoryHubCard(
     category: SunnahCategory,
-    expanded: Boolean,
-    onToggle: () -> Unit,
     store: SettingsStore,
-    onChanged: () -> Unit,
-    nextTimeFor: (String) -> String?,
-    expandedItem: String?,
-    onToggleItem: (String) -> Unit,
-    times: PrayerTimes,
-    lastThirdStart: Long,
-    nightFajr: Long,
-    nightMaghrib: Long,
-    tahajjudOptions: List<Pair<Int, Long>>,
-    hijriTonight: HijriDate,
+    onClick: () -> Unit,
 ) {
     val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
     val activeCount = infos.count { it.scheduled && store.isSunnahEnabled(it.id) }
     val scheduledCount = infos.count { it.scheduled }
     ChunkyCard(
         contentPadding = PaddingValues(0.dp),
-        borderColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else MaterialTheme.colorScheme.outlineVariant,
-        shadowColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        else MaterialTheme.colorScheme.outlineVariant,
+        onClick = onClick,
         modifier = Modifier.animateContentSize(),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconMedallion(
                 categoryIcon(category),
-                container = if (expanded) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant,
-                tint = if (expanded) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.primary,
                 size = 46.dp,
             )
             Spacer(Modifier.width(12.dp))
@@ -373,7 +416,7 @@ private fun SunnahCategoryCard(
                     category.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) 3 else 2,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (scheduledCount > 0) {
@@ -387,15 +430,54 @@ private fun SunnahCategoryCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            ExpandChevron(expanded = expanded)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Buka kategori ${category.title}",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SunnahCategoryPage(
+    category: SunnahCategory,
+    store: SettingsStore,
+    onChanged: () -> Unit,
+    onBack: () -> Unit,
+    nextTimeFor: (String) -> String?,
+    expandedItem: String?,
+    onToggleItem: (String) -> Unit,
+    times: PrayerTimes,
+    lastThirdStart: Long,
+    nightFajr: Long,
+    nightMaghrib: Long,
+    tahajjudOptions: List<Pair<Int, Long>>,
+    hijriTonight: HijriDate,
+) {
+    // BackHandler dipasang di tingkat halaman, bukan di dalam item LazyColumn,
+    // agar tetap aktif saat item tergulir keluar layar.
+    BackHandler { onBack() }
+
+    val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            DetailPageHeader(
+                eyebrow = "Shalat Sunnah",
+                title = category.title,
+                subtitle = category.subtitle,
+                onBack = onBack,
+            )
         }
 
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+        item {
+            ChunkyCard(contentPadding = PaddingValues(14.dp)) {
                 PracticeSection(category.practices)
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -825,71 +907,360 @@ private fun dalilGroupSubtitle(group: String): String = when (group) {
     else -> ""
 }
 
+private fun matchesDalil(d: Dalil, query: String, filter: String): Boolean =
+    (filter == "Semua" || d.category == filter) &&
+        (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
+            d.source.contains(query, true) || d.explanation.contains(query, true) ||
+            d.prayerGroup.contains(query, true))
+
 @Composable
-private fun DalilGroupHeader(group: String, count: Int) {
-    Surface(
+private fun DalilSearchField(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        label = { Text("Cari judul, lafal, atau sumber…") },
+        leadingIcon = { Icon(Icons.Filled.Search, "Cari") },
+        trailingIcon = {
+            if (query.isNotBlank()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Filled.Close, "Hapus pencarian")
+                }
+            }
+        },
+        singleLine = true,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-        tonalElevation = 0.dp,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        ),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun DalilFilterChips(filter: String, onFilterChange: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Semua", "Wajib", "Sunnah").forEach { item ->
+            FilterChip(
+                selected = filter == item,
+                onClick = { onFilterChange(item) },
+                label = {
+                    Text(
+                        item,
+                        fontWeight = if (filter == item) FontWeight.ExtraBold else FontWeight.Bold,
+                    )
+                },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = filter == item,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                    borderWidth = 1.5.dp,
+                    selectedBorderWidth = 1.5.dp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DalilEmptyState() {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Filled.SearchOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Tidak ditemukan", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Coba kata kunci lain, misalnya “rawatib”, “dhuha”, atau “waktu”.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun DalilGroupHubCard(
+    group: String,
+    matchedCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+) {
+    ChunkyCard(
+        contentPadding = PaddingValues(0.dp),
+        onClick = onClick,
+        modifier = Modifier.animateContentSize(),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconMedallion(
                 dalilGroupIcon(group),
-                container = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f),
+                container = MaterialTheme.colorScheme.primaryContainer,
                 tint = MaterialTheme.colorScheme.primary,
-                size = 40.dp,
+                size = 46.dp,
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     group,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
                 )
+                Spacer(Modifier.height(2.dp))
+                val subtitle = dalilGroupSubtitle(group)
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    dalilGroupSubtitle(group),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
+                    if (matchedCount == totalCount) "$totalCount dalil"
+                    else "$matchedCount dari $totalCount dalil",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-            ) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Buka kelompok dalil $group",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DalilItemCard(
+    d: Dalil,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    ChunkyCard(
+        containerColor = if (expanded) MaterialTheme.colorScheme.surfaceVariant
+        else MaterialTheme.colorScheme.surface,
+        borderColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        else MaterialTheme.colorScheme.outlineVariant,
+        onClick = onToggle,
+        modifier = Modifier.animateContentSize(),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tag(
+                        d.category,
+                        container = if (d.category == "Wajib") MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (d.category == "Wajib") MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Tag(
+                        d.grade.substringBefore(" ("),
+                        container = when {
+                            d.grade.startsWith("Al-Qur'an") ->
+                                MaterialTheme.colorScheme.primary
+                            d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
+                                MaterialTheme.colorScheme.secondaryContainer
+                            d.grade.startsWith("Sahih") ->
+                                MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = when {
+                            d.grade.startsWith("Al-Qur'an") ->
+                                MaterialTheme.colorScheme.onPrimary
+                            d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            d.grade.startsWith("Sahih") ->
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "$count dalil",
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelMedium,
+                    d.title,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    d.source,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Tutup detail" else "Buka detail",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(2.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ArabicText(d.arabic, fontSize = 21.sp)
+                Text(
+                    d.translation,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontStyle = FontStyle.Italic,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Verified,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${d.source} • ${d.grade}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    d.explanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DalilScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("Semua") }
     var expandedTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Disusun per shalat mengikuti perjalanan sehari (Subuh → … → Malam),
     // dengan filter kategori dan pencarian yang tetap bekerja di dalamnya.
-    val grouped: List<Pair<String, List<Dalil>>> = DalilData.grouped().map { (group, items) ->
-        group to items.filter { d ->
-            (filter == "Semua" || d.category == filter) &&
-                (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
-                    d.source.contains(query, true) || d.explanation.contains(query, true) ||
-                    d.prayerGroup.contains(query, true))
-        }
+    val allGrouped: List<Pair<String, List<Dalil>>> = DalilData.grouped()
+    val grouped: List<Pair<String, List<Dalil>>> = allGrouped.map { (group, items) ->
+        group to items.filter { d -> matchesDalil(d, query, filter) }
     }.filter { it.second.isNotEmpty() }
+    val totals: Map<String, Int> = allGrouped.associate { (group, items) -> group to items.size }
     val shownCount = grouped.sumOf { it.second.size }
+
+    val selectedEntry = allGrouped.firstOrNull { it.first == selectedGroup }
+    if (selectedGroup != null && selectedEntry != null) {
+        DalilGroupPage(
+            group = selectedEntry.first,
+            totalCount = selectedEntry.second.size,
+            query = query,
+            onQueryChange = { query = it },
+            filter = filter,
+            onFilterChange = { filter = it },
+            dalilItems = selectedEntry.second.filter { d -> matchesDalil(d, query, filter) },
+            expandedTitle = expandedTitle,
+            onToggleItem = { title -> expandedTitle = if (expandedTitle == title) null else title },
+            onBack = { selectedGroup = null },
+        )
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                ScreenHeader(
+                    eyebrow = "Al-Qur'an & Hadits",
+                    title = "Dalil & Sumber",
+                    subtitle = "Disusun per shalat mengikuti perjalanan sehari — dasar waktu, bacaan, dan sunnah tiap waktu. " +
+                        "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
+                        "Syarh Muslim untuk Muslim).",
+                )
+            }
+            item {
+                DalilSearchField(query = query, onQueryChange = { query = it })
+            }
+            item {
+                DalilFilterChips(filter = filter, onFilterChange = { filter = it })
+            }
+            item {
+                Text(
+                    "$shownCount dalil ditampilkan" +
+                        if (query.isNotBlank()) " untuk “$query”" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (grouped.isEmpty()) {
+                item {
+                    DalilEmptyState()
+                }
+            }
+            items(grouped, key = { it.first }) { (group, groupItems) ->
+                DalilGroupHubCard(
+                    group = group,
+                    matchedCount = groupItems.size,
+                    totalCount = totals[group] ?: groupItems.size,
+                    onClick = { selectedGroup = group },
+                )
+            }
+            item {
+                InfoNote(
+                    "Hadits dengan derajat hasan (mis. qabliyah Ashar, Isyraq) ditandai apa adanya pada kartu " +
+                        "masing-masing — tidak disamarkan sebagai sahih mutlak. Silakan verifikasi pada kitab " +
+                        "induk / syarahnya."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DalilGroupPage(
+    group: String,
+    totalCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: String,
+    onFilterChange: (String) -> Unit,
+    dalilItems: List<Dalil>,
+    expandedTitle: String?,
+    onToggleItem: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    // BackHandler dipasang di tingkat halaman, bukan di dalam item LazyColumn,
+    // agar tetap aktif saat item tergulir keluar layar.
+    BackHandler { onBack() }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -897,203 +1268,39 @@ fun DalilScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ScreenHeader(
-                eyebrow = "Al-Qur'an & Hadits",
-                title = "Dalil & Sumber",
-                subtitle = "Disusun per shalat mengikuti perjalanan sehari — dasar waktu, bacaan, dan sunnah tiap waktu. " +
-                    "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
-                    "Syarh Muslim untuk Muslim).",
+            DetailPageHeader(
+                eyebrow = "Dalil & Sumber",
+                title = group,
+                subtitle = dalilGroupSubtitle(group).takeIf { it.isNotEmpty() },
+                onBack = onBack,
             )
         }
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Cari judul, lafal, atau sumber…") },
-                leadingIcon = { Icon(Icons.Filled.Search, "Cari") },
-                trailingIcon = {
-                    if (query.isNotBlank()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, "Hapus pencarian")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            DalilSearchField(query = query, onQueryChange = onQueryChange)
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Semua", "Wajib", "Sunnah").forEach { item ->
-                    FilterChip(
-                        selected = filter == item,
-                        onClick = { filter = item },
-                        label = {
-                            Text(
-                                item,
-                                fontWeight = if (filter == item) FontWeight.ExtraBold else FontWeight.Bold,
-                            )
-                        },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = filter == item,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant,
-                            selectedBorderColor = MaterialTheme.colorScheme.primary,
-                            borderWidth = 1.5.dp,
-                            selectedBorderWidth = 1.5.dp,
-                        ),
-                    )
-                }
-            }
+            DalilFilterChips(filter = filter, onFilterChange = onFilterChange)
         }
         item {
             Text(
-                "$shownCount dalil ditampilkan" +
+                (if (dalilItems.size == totalCount) "${dalilItems.size} dalil di kelompok ini"
+                else "${dalilItems.size} dari $totalCount dalil ditampilkan") +
                     if (query.isNotBlank()) " untuk “$query”" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (grouped.isEmpty()) {
+        if (dalilItems.isEmpty()) {
             item {
-                Column(
-                    Modifier.fillMaxWidth().padding(vertical = 36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.Filled.SearchOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Tidak ditemukan", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Coba kata kunci lain, misalnya “rawatib”, “dhuha”, atau “waktu”.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                DalilEmptyState()
             }
-        }
-        grouped.forEach { (group, groupItems) ->
-            stickyHeader(key = "dalil-header-$group") {
-                DalilGroupHeader(group = group, count = groupItems.size)
-            }
-            items(groupItems, key = { it.title }) { d ->
-            val expanded = expandedTitle == d.title
-            ChunkyCard(
-                containerColor = if (expanded) MaterialTheme.colorScheme.surfaceVariant
-                else MaterialTheme.colorScheme.surface,
-                borderColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                else MaterialTheme.colorScheme.outlineVariant,
-                onClick = { expandedTitle = if (expanded) null else d.title },
-                modifier = Modifier.animateContentSize(),
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Tag(
-                                d.category,
-                                container = if (d.category == "Wajib") MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = if (d.category == "Wajib") MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Tag(
-                                d.grade.substringBefore(" ("),
-                                container = when {
-                                    d.grade.startsWith("Al-Qur'an") ->
-                                        MaterialTheme.colorScheme.primary
-                                    d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    d.grade.startsWith("Sahih") ->
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                contentColor = when {
-                                    d.grade.startsWith("Al-Qur'an") ->
-                                        MaterialTheme.colorScheme.onPrimary
-                                    d.grade.contains("Hasan") && !d.grade.startsWith("Sahih") ->
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    d.grade.startsWith("Sahih") ->
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            d.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            d.source,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "Tutup detail" else "Buka detail",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Spacer(Modifier.height(2.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ArabicText(d.arabic, fontSize = 21.sp)
-                        Text(
-                            d.translation,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontStyle = FontStyle.Italic,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Filled.Verified,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                "${d.source} • ${d.grade}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Text(
-                            d.explanation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+        } else {
+            items(dalilItems, key = { it.title }) { d ->
+                DalilItemCard(
+                    d = d,
+                    expanded = expandedTitle == d.title,
+                    onToggle = { onToggleItem(d.title) },
+                )
             }
         }
         item {
