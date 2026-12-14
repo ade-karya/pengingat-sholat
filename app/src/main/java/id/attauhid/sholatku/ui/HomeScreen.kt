@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmOff
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -186,8 +187,14 @@ fun HomeScreen(
     val nextAny = allTodayTomorrow.firstOrNull { it.triggerMillis > now }
     val nextSunnah = allTodayTomorrow.firstOrNull { it.kind == ReminderKind.SUNNAH && it.triggerMillis > now }
     // Tanggal Hijriah berganti saat Maghrib (bukan tengah malam): sesudah
-    // Maghrib hari ini label sudah memakai tanggal Islam berikutnya.
-    val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(now, tz, times.maghrib)
+    // Maghrib hari ini label sudah memakai tanggal Islam berikutnya, sedangkan
+    // label Masehi di bawahnya tetap tanggal Masehi sampai tengah malam.
+    // Batasnya matahari terbenam itu sendiri: times.maghrib memuat ikhtiyat
+    // pengaman jadwal (+menit), jadi momen batasnya dikurangi ikhtiyat agar
+    // label berganti tepat saat Maghrib syar'i, bukan beberapa menit sesudahnya.
+    val hijri = id.attauhid.sholatku.data.IslamicCalendar.islamicDateAt(
+        now, tz, times.maghrib - store.ikhtiyatMinutes * 60_000L,
+    )
     val isFriday = Calendar.getInstance(tz).apply { timeInMillis = dayStart }
         .get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     val canExact = exactAlarmAllowed(context)
@@ -1363,83 +1370,115 @@ private fun HomeTopBar(
     onStreakClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
+    Column {
+        // Sapaan selebar layar di barisnya sendiri agar tidak terpotong oleh
+        // kolom lencana di sampingnya pada layar sempit / font besar.
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Assalamu’alaikum",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
+                "Assalamu\u2019alaikum",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "${Formatters.dateLong(dayStart, tz)} • $hijri",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val flag = countryFlag(countryCode)
-                if (flag.isNotBlank()) {
-                    Text(flag, fontSize = 15.sp, lineHeight = 18.sp)
-                    Spacer(Modifier.width(5.dp))
-                } else {
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                onClick = onOpenSettings,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 0.dp,
+            ) {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.LocationOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    areaLine,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (autoLocation) {
-                    Spacer(Modifier.width(6.dp))
-                    Tag(
-                        "AUTO",
-                        container = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
+                        Icons.Filled.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            StreakBadge(days = streak, onClick = onStreakClick)
-            Spacer(Modifier.height(6.dp))
-            XpBadge(xp = xp, onClick = onStreakClick)
-            Spacer(Modifier.height(6.dp))
-            GemsBadge(gems = gems, onClick = onStreakClick)
-        }
-        Spacer(Modifier.width(8.dp))
-        Surface(
-            onClick = onOpenSettings,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 0.dp,
-        ) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = "Pengaturan",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp),
-                )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                // Tanggal Masehi dan Hijriah dalam dua baris sejajar agar rapi:
+                // baris atas tanggal Masehi (berganti tengah malam), baris
+                // bawah tanggal Hijriah (berganti saat Maghrib).
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconMedallion(
+                        Icons.Filled.CalendarToday,
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = 34.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            Formatters.dateLong(dayStart, tz),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            hijri,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val flag = countryFlag(countryCode)
+                    if (flag.isNotBlank()) {
+                        Text(flag, fontSize = 15.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.width(5.dp))
+                    } else {
+                        Icon(
+                            Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        areaLine,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (autoLocation) {
+                        Spacer(Modifier.width(6.dp))
+                        Tag(
+                            "AUTO",
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                StreakBadge(days = streak, onClick = onStreakClick)
+                Spacer(Modifier.height(6.dp))
+                XpBadge(xp = xp, onClick = onStreakClick)
+                Spacer(Modifier.height(6.dp))
+                GemsBadge(gems = gems, onClick = onStreakClick)
             }
         }
     }
 }
-
 @Composable
 private fun LocationBanner(onRequestGps: () -> Unit) {
     ChunkyCard(

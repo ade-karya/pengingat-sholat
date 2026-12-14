@@ -75,6 +75,29 @@ object IslamicCalendar {
     }
 
     /**
+     * Tanggal Islam untuk "malam ini" pada momen [millis], dengan batas
+     * Maghrib ([maghribMillis] = Maghrib tanggal Masehi yang berisi [millis])
+     * dan Subuh ([fajrMillis] tanggal yang sama):
+     * - Tengah malam sampai sebelum Subuh: malam masih milik tanggal Islam
+     *   yang mulai sejak Maghrib sebelumnya — sama dengan [islamicDateAt].
+     *   (Memakai [islamicDateOnNightOf] pada tanggal Masehi yang baru saja
+     *   berganti tengah malam akan meleset satu hari ke malam berikutnya.)
+     * - Siang sampai sebelum Maghrib: malam yang akan datang, yaitu
+     *   [islamicDateOnNightOf] untuk tanggal Masehi hari ini.
+     * - Sejak Maghrib: sama dengan [islamicDateAt] (hari Islam yang baru).
+     */
+    fun tonightIslamicDate(
+        millis: Long,
+        timeZone: TimeZone,
+        maghribMillis: Long,
+        fajrMillis: Long,
+    ): HijriDate = when {
+        millis < fajrMillis -> islamicDateAt(millis, timeZone, maghribMillis)
+        millis < maghribMillis -> islamicDateOnNightOf(millis, timeZone)
+        else -> islamicDateAt(millis, timeZone, maghribMillis)
+    }
+
+    /**
      * Tanggal Islam yang dimulai pada Maghrib tanggal Masehi [gregorianDayMillis]
      * (malam itu). Dipakai untuk hal-hal yang berlaku pada malam hari,
      * misalnya Tarawih setelah Isya dan interval Isya pada malam Ramadhan.

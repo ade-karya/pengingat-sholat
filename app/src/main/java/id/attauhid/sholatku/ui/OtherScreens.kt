@@ -278,8 +278,15 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
             TahajjudTiming.triggerMillis(lastThirdStart, nightFajr, offset)?.let { offset to it }
         }
     }
-    // Tanggal Islam malam ini: yang dimulai sejak Maghrib hari ini (untuk Tarawih).
-    val hijriTonight = IslamicCalendar.islamicDateOnNightOf(dayStart, store.timeZone)
+    // Tanggal Islam malam ini (untuk Tarawih): sebelum Maghrib = malam yang
+    // akan datang; tengah malam–Subuh = malam yang sedang berjalan (tidak
+    // meleset ke malam berikutnya). Batas Maghrib memakai matahari terbenam
+    // asli, yaitu times.maghrib dikurangi ikhtiyat pengaman jadwal.
+    val hijriTonight = IslamicCalendar.tonightIslamicDate(
+        now, store.timeZone,
+        times.maghrib - store.ikhtiyatMinutes * 60_000L,
+        times.fajr,
+    )
 
     val selectedCategory = SunnahCategories.all.firstOrNull { it.id == selectedCategoryId }
     if (selectedCategory != null) {
