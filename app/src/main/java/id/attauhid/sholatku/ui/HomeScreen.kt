@@ -22,11 +22,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,6 +96,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -165,6 +170,18 @@ import kotlin.math.roundToInt
 
 private data class Feedback(val message: String, val positive: Boolean = true)
 
+/**
+ * Halaman kartu pada Beranda. Pemilihnya menempel di bawah HomeTopBar agar
+ * pengguna dapat berpindah halaman tanpa menggulir daftar yang panjang.
+ */
+private enum class HomePage(val label: String, val icon: ImageVector) {
+    HARI_INI("Hari Ini", Icons.Filled.Schedule),
+    PROGRES("Progres", Icons.Filled.AutoAwesome),
+    AMALAN("Amalan", Icons.Filled.SelfImprovement),
+    AKHIRAT("Akhirat", Icons.Filled.Mosque),
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     store: SettingsStore,
@@ -283,6 +300,19 @@ fun HomeScreen(
     var postPrayerKind by remember { mutableStateOf<PrayerKind?>(null) }
     var showNiatCheck by remember { mutableStateOf(false) }
     var niatCheckKind by remember { mutableStateOf<PrayerKind?>(null) }
+
+    // Halaman Beranda (Hari Ini/Progres/Amalan/Akhirat). State ini tetap di
+    // HomeScreen agar semua state lain (feedback, dialog, sesi) tidak ikut
+    // ter-reset saat berpindah halaman.
+    var page by rememberSaveable { mutableStateOf(HomePage.HARI_INI) }
+    val homeListState = rememberLazyListState()
+    var lastPage by remember { mutableStateOf(page) }
+    LaunchedEffect(page) {
+        if (lastPage != page) {
+            lastPage = page
+            homeListState.scrollToItem(0)
+        }
+    }
 
     val todayWajib = listOf(
         PrayerKind.FAJR to times.fajr,
@@ -535,277 +565,372 @@ fun HomeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        // Urutan baru (fokus -> isi -> refleksi -> progres):
-        // sapaan ringkas, shalat berikutnya, jadwal + ceklis, jadwal sunnah,
-        // pintasan tab, dalil hari ini, amalan, lalu progres yang kini
-        // dikumpulkan di satu bagian tenang di bawah (sebelumnya tersebar
-        // di sapaan atas dan kartu misi).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Pada layar lebar beberapa kartu kecil ditata dua kolom agar halaman
+        // tidak memanjang; ponsel tetap satu kolom.
+        val wide = maxWidth >= 600.dp
+
+        // Beranda dipecah menjadi empat halaman kartu (Hari Ini/Progres/
+        // Amalan/Akhirat). Satu LazyColumn dipakai untuk halaman aktif dan
+        // pemilih halaman menempel di atas saat daftar digulir.
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            state = homeListState,
+            contentPadding = PaddingValues(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                HomeTopBar(
-                    dayStart = dayStart,
-                    tz = tz,
-                    hijri = hijri.toString(),
-                    areaLine = store.areaLine(),
-                    countryCode = store.countryCode,
-                    autoLocation = store.autoLocation,
-                    onOpenSettings = onOpenSettings,
-                )
-            }
-
-            item {
-                NextPrayerHero(
-                    nextWajib = nextWajib,
-                    nextSunnah = nextSunnah,
-                    nextAny = nextAny,
-                    now = now,
-                    progress = progressFraction,
-                    previousWajibMillis = previousWajib,
-                    tz = tz,
-                    iqamahMillis = nextIqamahAt,
-                )
-            }
-
-            item {
-                PrayerTimesStrip(
-                    times = todayWajib,
-                    nextWajib = nextWajib,
-                    now = now,
-                    tz = tz,
-                    expanded = showAllSchedule,
-                    onToggleExpand = { showAllSchedule = !showAllSchedule },
-                )
-            }
-
-            if (store.autoLocation && !hasLocation) {
-                item {
-                    LocationBanner(onRequestGps = onRequestGps)
-                }
-            }
-
-            if (showRamadanCard) {
-                item {
-                    RamadanCard(
-                        inRamadan = inRamadan,
-                        isEidFitr = isEidFitr,
-                        daysToRamadan = daysToRamadan,
-                        hijriToday = hijriToday,
-                        imsakMillis = times.imsak,
-                        maghribMillis = times.maghrib,
-                        now = now,
-                        inLastTenNights = inLastTenNights,
-                        isLaylatulNight = isLaylatulNight,
-                        todayPages = todayTadarusPages,
-                        ramadanTotalPages = ramadanTotalPages,
-                        goalPages = store.tadarusGoalPages,
+                Box(Modifier.padding(top = 18.dp)) {
+                    HomeTopBar(
+                        dayStart = dayStart,
                         tz = tz,
-                        onAddPages = { delta -> progress.addTadarusPages(dayKey, delta) },
+                        hijri = hijri.toString(),
+                        areaLine = store.areaLine(),
+                        countryCode = store.countryCode,
+                        autoLocation = store.autoLocation,
+                        onOpenSettings = onOpenSettings,
                     )
                 }
             }
 
-            if (isFriday) {
-                item {
-                    FridayCard(
-                        dhuhrMillis = times.dhuhr,
-                        now = now,
-                        tz = tz,
-                        kahfDone = progress.isAmalanDone(dayKey, "jumat_kahf"),
-                        awalDone = progress.isAmalanDone(dayKey, "jumat_awal"),
-                        shalawatDone = progress.isAmalanDone(dayKey, "shalawat"),
-                        sedekahDone = progress.isAmalanDone(dayKey, "sedekah"),
-                        onToggleKahf = {
-                            if (progress.isAmalanDone(dayKey, "jumat_kahf")) {
-                                progress.undoAmalanDone(dayKey, "jumat_kahf")
-                            } else {
-                                progress.markAmalanDone(dayKey, "jumat_kahf")
-                                feedback = Feedback("Alhamdulillah, membaca Al-Kahf dicatat.")
-                            }
-                        },
-                        onToggleAwal = {
-                            if (progress.isAmalanDone(dayKey, "jumat_awal")) {
-                                progress.undoAmalanDone(dayKey, "jumat_awal")
-                            } else {
-                                progress.markAmalanDone(dayKey, "jumat_awal")
-                                feedback = Feedback("Datang awal untuk Jumat dicatat.")
-                            }
-                        },
-                        onToggleShalawat = {
-                            AmalanInfo.byId("shalawat")?.let { toggleAmalan(it) }
-                        },
-                        onToggleSedekah = {
-                            AmalanInfo.byId("sedekah")?.let { toggleAmalan(it) }
-                        },
-                    )
-                }
+            stickyHeader(key = "home-page-selector") {
+                HomePageSelector(
+                    selected = page,
+                    onSelect = { page = it },
+                )
             }
 
-            val criticalIssues = AlarmHealth.issues(AlarmHealth.read(context, store))
-                .filter { it.severity == AlarmHealth.Severity.CRITICAL }
-            if (criticalIssues.isNotEmpty()) {
-                item {
-                    AlarmReliabilityBanner(
-                        title = criticalIssues.first().title,
-                        onOpen = onOpenSettings,
-                    )
-                }
-            }
+            when (page) {
+                HomePage.HARI_INI -> {
+                    item {
+                        NextPrayerHero(
+                            nextWajib = nextWajib,
+                            nextSunnah = nextSunnah,
+                            nextAny = nextAny,
+                            now = now,
+                            progress = progressFraction,
+                            previousWajibMillis = previousWajib,
+                            tz = tz,
+                            iqamahMillis = nextIqamahAt,
+                        )
+                    }
 
-            if (comebackNeeded) {
-                item {
-                    ComebackCard(
-                        onStart = {
-                            store.setComebackDismissed(dayKey)
-                            feedback = Feedback(
-                                "Mulai dari satu shalat berikutnya — semoga Allah mudahkan."
-                            )
-                        },
-                        onDismiss = { store.setComebackDismissed(dayKey) },
-                    )
-                }
-            }
+                    item {
+                        PrayerTimesStrip(
+                            times = todayWajib,
+                            nextWajib = nextWajib,
+                            now = now,
+                            tz = tz,
+                            expanded = showAllSchedule,
+                            onToggleExpand = { showAllSchedule = !showAllSchedule },
+                        )
+                    }
 
-            if (!notificationsEnabled) {
-                item {
-                    NotificationPermissionBanner(
-                        onOpen = {
-                            context.startActivity(
-                                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                    if (store.autoLocation && !hasLocation) {
+                        item {
+                            LocationBanner(onRequestGps = onRequestGps)
+                        }
+                    }
+
+                    if (showRamadanCard) {
+                        item {
+                            RamadanCard(
+                                inRamadan = inRamadan,
+                                isEidFitr = isEidFitr,
+                                daysToRamadan = daysToRamadan,
+                                hijriToday = hijriToday,
+                                imsakMillis = times.imsak,
+                                maghribMillis = times.maghrib,
+                                now = now,
+                                inLastTenNights = inLastTenNights,
+                                isLaylatulNight = isLaylatulNight,
+                                todayPages = todayTadarusPages,
+                                ramadanTotalPages = ramadanTotalPages,
+                                goalPages = store.tadarusGoalPages,
+                                tz = tz,
+                                onAddPages = { delta -> progress.addTadarusPages(dayKey, delta) },
                             )
                         }
-                    )
-                }
-            }
+                    }
 
-            item {
-                KhusyukHomeCard(store = store, now = now, onOpenSettings = onOpenSettings)
-            }
+                    if (isFriday) {
+                        item {
+                            FridayCard(
+                                dhuhrMillis = times.dhuhr,
+                                now = now,
+                                tz = tz,
+                                kahfDone = progress.isAmalanDone(dayKey, "jumat_kahf"),
+                                awalDone = progress.isAmalanDone(dayKey, "jumat_awal"),
+                                shalawatDone = progress.isAmalanDone(dayKey, "shalawat"),
+                                sedekahDone = progress.isAmalanDone(dayKey, "sedekah"),
+                                onToggleKahf = {
+                                    if (progress.isAmalanDone(dayKey, "jumat_kahf")) {
+                                        progress.undoAmalanDone(dayKey, "jumat_kahf")
+                                    } else {
+                                        progress.markAmalanDone(dayKey, "jumat_kahf")
+                                        feedback = Feedback("Alhamdulillah, membaca Al-Kahf dicatat.")
+                                    }
+                                },
+                                onToggleAwal = {
+                                    if (progress.isAmalanDone(dayKey, "jumat_awal")) {
+                                        progress.undoAmalanDone(dayKey, "jumat_awal")
+                                    } else {
+                                        progress.markAmalanDone(dayKey, "jumat_awal")
+                                        feedback = Feedback("Datang awal untuk Jumat dicatat.")
+                                    }
+                                },
+                                onToggleShalawat = {
+                                    AmalanInfo.byId("shalawat")?.let { toggleAmalan(it) }
+                                },
+                                onToggleSedekah = {
+                                    AmalanInfo.byId("sedekah")?.let { toggleAmalan(it) }
+                                },
+                            )
+                        }
+                    }
 
-            item {
-                ImamHomeCard()
-            }
+                    val criticalIssues = AlarmHealth.issues(AlarmHealth.read(context, store))
+                        .filter { it.severity == AlarmHealth.Severity.CRITICAL }
+                    if (criticalIssues.isNotEmpty()) {
+                        item {
+                            AlarmReliabilityBanner(
+                                title = criticalIssues.first().title,
+                                onOpen = onOpenSettings,
+                            )
+                        }
+                    }
 
-            item {
-                TasbihHomeCard()
-            }
+                    if (!notificationsEnabled) {
+                        item {
+                            NotificationPermissionBanner(
+                                onOpen = {
+                                    context.startActivity(
+                                        Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                                    )
+                                }
+                            )
+                        }
+                    }
 
-            item {
-                Box {
-                    DailyMissionCard(
-                        completedCount = completedCount,
-                        amalanDone = amalanDone,
-                        amalanTotal = amalanToday.size,
-                        doneKinds = doneKinds,
-                        mosqueNames = mosqueNames,
-                        xpByKind = xpByKind,
-                        evidenceByKind = evidenceByKind,
-                        mosqueChecking = mosqueChecking,
-                        onMosqueCheck = { checkMosqueNow() },
-                        isFriday = isFriday,
-                        now = now,
-                        times = todayWajib,
-                        tz = tz,
-                        nextWajib = nextWajib,
-                        onToggle = { kind, at -> togglePrayer(kind, at) },
-                    )
-                    if (celebrateKey > 0 && !store.reduceMotion) {
-                        ConfettiBurst(
-                            trigger = celebrateKey,
-                            modifier = Modifier.matchParentSize(),
+                    // Kartu konteks: khusyuk, layar imam, dan tasbih. Di layar
+                    // lebar dua kartu pertama berdampingan.
+                    if (wide) {
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    KhusyukHomeCard(
+                                        store = store,
+                                        now = now,
+                                        onOpenSettings = onOpenSettings,
+                                    )
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    ImamHomeCard()
+                                }
+                            }
+                        }
+                        item {
+                            TasbihHomeCard()
+                        }
+                    } else {
+                        item {
+                            KhusyukHomeCard(store = store, now = now, onOpenSettings = onOpenSettings)
+                        }
+                        item {
+                            ImamHomeCard()
+                        }
+                        item {
+                            TasbihHomeCard()
+                        }
+                    }
+
+                    item {
+                        DailyMissionCard(
+                            completedCount = completedCount,
+                            amalanDone = amalanDone,
+                            amalanTotal = amalanToday.size,
+                            doneKinds = doneKinds,
+                            mosqueNames = mosqueNames,
+                            xpByKind = xpByKind,
+                            evidenceByKind = evidenceByKind,
+                            mosqueChecking = mosqueChecking,
+                            onMosqueCheck = { checkMosqueNow() },
+                            isFriday = isFriday,
+                            now = now,
+                            times = todayWajib,
+                            tz = tz,
+                            nextWajib = nextWajib,
+                            onToggle = { kind, at -> togglePrayer(kind, at) },
+                        )
+                    }
+
+                    if (todayMissable.isNotEmpty() || pendingQadha.isNotEmpty()) {
+                        item {
+                            QadhaCard(
+                                todayMissable = todayMissable,
+                                pending = pendingQadha,
+                                isFriday = isFriday,
+                                tz = tz,
+                                onMarkDone = { kind, at -> togglePrayer(kind, at) },
+                                onMarkMissed = { kind ->
+                                    progress.markMissed(dayKey, kind)
+                                    feedback = Feedback(
+                                        "${labelFor(kind, isFriday)} ditandai terlewat — qadha kapan sempat, tanpa XP.",
+                                        positive = false,
+                                    )
+                                },
+                                onQadhaDone = { missedDay, kind ->
+                                    if (progress.markQadhaDone(missedDay, kind)) {
+                                        feedback = Feedback("Qadha ${kind.label} ($missedDay) dicatat. Semoga diterima.")
+                                    }
+                                },
+                                onUndoMissed = { missedDay, kind ->
+                                    progress.undoMissed(missedDay, kind)
+                                    feedback = Feedback("Tanda terlewat ${kind.label} dibatalkan.", positive = false)
+                                },
+                            )
+                        }
+                    }
+
+                    item {
+                        ScheduleCard(
+                            reminders = reminders,
+                            nextSunnah = nextSunnah,
+                            expanded = showAllSchedule,
+                            onToggleExpand = { showAllSchedule = !showAllSchedule },
+                            onReminderClick = { selected = it },
+                            tz = tz,
+                            imsakMillis = times.imsak,
+                            syuruqMillis = times.sunrise,
+                            onOpenMonthly = { showMonthlySchedule = true },
+                        )
+                    }
+
+                    item {
+                        QuickActions(
+                            onOpenSunnah = onOpenSunnah,
+                            onOpenKiblat = onOpenKiblat,
+                            onOpenDalil = onOpenDalil,
                         )
                     }
                 }
-            }
 
-            if (todayMissable.isNotEmpty() || pendingQadha.isNotEmpty()) {
-                item {
-                    QadhaCard(
-                        todayMissable = todayMissable,
-                        pending = pendingQadha,
-                        isFriday = isFriday,
-                        tz = tz,
-                        onMarkDone = { kind, at -> togglePrayer(kind, at) },
-                        onMarkMissed = { kind ->
-                            progress.markMissed(dayKey, kind)
-                            feedback = Feedback(
-                                "${labelFor(kind, isFriday)} ditandai terlewat — qadha kapan sempat, tanpa XP.",
-                                positive = false,
+                HomePage.PROGRES -> {
+                    item {
+                        ProgressSection(
+                            streak = streak,
+                            xp = totalXp,
+                            gems = totalGems,
+                            levelInfo = levelInfo,
+                            week = week,
+                            onStreakClick = { showStreakInfo = true },
+                        )
+                    }
+
+                    item {
+                        WeeklyFocusCard(
+                            focusItem = focusItem,
+                            candidates = focusCandidates,
+                            isDone = { progress.isAmalanDone(dayKey, it) },
+                            onPick = { item ->
+                                store.setWeeklyFocus(item.id, FocusRules.weekKey(todayDate))
+                                feedback = Feedback("Fokus pekan ini: ${item.title}. Kecil, dijaga terus-menerus.")
+                            },
+                            onStartSession = { startSession(it) },
+                            onToggle = { toggleAmalan(it) },
+                        )
+                    }
+
+                    if (!store.focusMode) {
+                        item {
+                            DailyQuestCard(
+                                todayXp = todayXp,
+                                fardhuCount = completedCount,
+                                questAmalanTitle = questAmalan?.title,
+                                questAmalanDone = questAmalanDone,
+                                chestClaimed = progress.chestClaimed(dayKey),
+                                isFriday = isFriday,
+                                onClaimChest = { claimChest() },
                             )
-                        },
-                        onQadhaDone = { missedDay, kind ->
-                            if (progress.markQadhaDone(missedDay, kind)) {
-                                feedback = Feedback("Qadha ${kind.label} ($missedDay) dicatat. Semoga diterima.")
-                            }
-                        },
-                        onUndoMissed = { missedDay, kind ->
-                            progress.undoMissed(missedDay, kind)
-                            feedback = Feedback("Tanda terlewat ${kind.label} dibatalkan.", positive = false)
-                        },
-                    )
+                        }
+                    }
+
+                    item {
+                        CircleCard(
+                            members = store.circleMembers,
+                            isReminded = { progress.isReminded(dayKey, it) },
+                            summaryText = CircleRules.weeklySummary(
+                                prayers = week.sumOf { it.count },
+                                activeDays = week.count { it.count > 0 },
+                                streak = streak,
+                                reminded = progress.remindedInLastDays(dayKey),
+                            ),
+                            onAdd = { name ->
+                                store.addCircleMember(name)
+                                feedback = Feedback(
+                                    "${CircleRules.sanitize(name)} ditambahkan ke lingkaranku. " +
+                                        "Ajak beliau berjamaah, bukan sekadar diingatkan."
+                                )
+                            },
+                            onRemove = { name ->
+                                store.removeCircleMember(name)
+                                feedback = Feedback("$name dihapus dari lingkaranku.", positive = false)
+                            },
+                            onToggleReminded = { name ->
+                                if (progress.isReminded(dayKey, name)) {
+                                    progress.undoReminded(dayKey, name)
+                                } else {
+                                    progress.markReminded(dayKey, name)
+                                    feedback = Feedback(
+                                        "Alhamdulillah, $name sudah diingatkan hari ini. Semoga Allah mudahkan."
+                                    )
+                                }
+                            },
+                            onShare = { shareText(it) },
+                            reminderTextFor = { name ->
+                                CircleRules.reminderMessage(name, labelFor(lastWajibKind, isFriday))
+                            },
+                        )
+                    }
                 }
-            }
 
-            if (!store.focusMode) {
-                item {
-                    DailyQuestCard(
-                        todayXp = todayXp,
-                        fardhuCount = completedCount,
-                        questAmalanTitle = questAmalan?.title,
-                        questAmalanDone = questAmalanDone,
-                        chestClaimed = progress.chestClaimed(dayKey),
-                        isFriday = isFriday,
-                        onClaimChest = { claimChest() },
-                    )
-                }
-            }
+                HomePage.AMALAN -> {
+                    if (comebackNeeded) {
+                        item {
+                            ComebackCard(
+                                onStart = {
+                                    store.setComebackDismissed(dayKey)
+                                    feedback = Feedback(
+                                        "Mulai dari satu shalat berikutnya — semoga Allah mudahkan."
+                                    )
+                                },
+                                onDismiss = { store.setComebackDismissed(dayKey) },
+                            )
+                        }
+                    }
 
-            item {
-ScheduleCard(
-                    reminders = reminders,
-                    nextSunnah = nextSunnah,
-                    expanded = showAllSchedule,
-                    onToggleExpand = { showAllSchedule = !showAllSchedule },
-                    onReminderClick = { selected = it },
-                    tz = tz,
-                    imsakMillis = times.imsak,
-                    syuruqMillis = times.sunrise,
-                    onOpenMonthly = { showMonthlySchedule = true },
-                )
-            }
+                    item {
+                        AmalanCard(
+                            items = amalanToday,
+                            now = now,
+                            dayStart = dayStart,
+                            times = times,
+                            tz = tz,
+                            isDone = { progress.isAmalanDone(dayKey, it) },
+                            xpFor = { progress.xpForAmalan(dayKey, it) },
+                            onToggle = { toggleAmalan(it) },
+                            focusId = focusId,
+                            onStartSession = { startSession(it) },
+                        )
+                    }
 
-            item {
-                                WeeklyFocusCard(
-                    focusItem = focusItem,
-                    candidates = focusCandidates,
-                    isDone = { progress.isAmalanDone(dayKey, it) },
-                    onPick = { item ->
-                        store.setWeeklyFocus(item.id, FocusRules.weekKey(todayDate))
-                        feedback = Feedback("Fokus pekan ini: ${item.title}. Kecil, dijaga terus-menerus.")
-                    },
-                    onStartSession = { startSession(it) },
-                    onToggle = { toggleAmalan(it) },
-                )
-            }
-
-            item {
-                QuickActions(
-                    onOpenSunnah = onOpenSunnah,
-                    onOpenKiblat = onOpenKiblat,
-                    onOpenDalil = onOpenDalil,
-                )
-            }
-
-            item {
-                ContextualDalilCard(
-                    item = contextual,
-                    dalil = contextualDalil,
-                    onAction = {
+                    // Dalil kontekstual & dalil hari ini berdampingan di layar lebar.
+                    val contextualAction = {
                         when (contextual.action) {
                             ContextAction.OPEN_DALIL -> onOpenDalil()
                             ContextAction.OPEN_SUNNAH -> onOpenSunnah()
@@ -814,121 +939,96 @@ ScheduleCard(
                                 if (amalan != null) startSession(amalan) else onOpenDalil()
                             }
                         }
-                    },
-                )
-            }
-
-            item {
-                DalilHariIniCard(
-                    dalil = dailyDalil,
-                    onOpenDalil = onOpenDalil,
-                )
-            }
-
-            item {
-                AmalanCard(
-                    items = amalanToday,
-                    now = now,
-                    dayStart = dayStart,
-                    times = times,
-                    tz = tz,
-                    isDone = { progress.isAmalanDone(dayKey, it) },
-                    xpFor = { progress.xpForAmalan(dayKey, it) },
-                    onToggle = { toggleAmalan(it) },
-                    focusId = focusId,
-                    onStartSession = { startSession(it) },
-                )
-            }
-
-            if (isEvening || tonightIntention != null) {
-                item {
-                    NightIntentCard(
-                        existing = tonightIntention,
-                        tomorrowFajrLabel = Formatters.time(tomorrowFajr, tz),
-                        departSuggestions = listOf(30L, 20L, 15L).map {
-                            Formatters.time(tomorrowFajr - it * 60_000L, tz)
-                        },
-                        onSave = { place, depart, companion ->
-                            store.setNightIntention(place, depart, companion, tomorrowKey)
-                            feedback = Feedback(
-                                "Rencana Subuh besok disimpan. Alarm pagi akan membawanya, insya Allah."
-                            )
-                        },
-                        onClear = {
-                            store.clearNightIntention()
-                            feedback = Feedback("Rencana malam dihapus.", positive = false)
-                        },
-                    )
-                }
-            }
-
-            if (isEvening || store.isMuhasabahFilled(dayKey)) {
-                item {
-                    MuhasabahCard(
-                        filledEasy = if (store.isMuhasabahFilled(dayKey)) store.muhasabahEasy else "",
-                        filledHindrance = store.muhasabahHindrance,
-                        onSave = { easy, hindrance ->
-                            store.setMuhasabah(dayKey, easy, hindrance)
-                            feedback = Feedback(
-                                "Muhasabah disimpan. Semoga besok Allah mudahkan langkah kita."
-                            )
-                        },
-                    )
-                }
-            }
-
-            item {
-                CircleCard(
-                    members = store.circleMembers,
-                    isReminded = { progress.isReminded(dayKey, it) },
-                    summaryText = CircleRules.weeklySummary(
-                        prayers = week.sumOf { it.count },
-                        activeDays = week.count { it.count > 0 },
-                        streak = streak,
-                        reminded = progress.remindedInLastDays(dayKey),
-                    ),
-                    onAdd = { name ->
-                        store.addCircleMember(name)
-                        feedback = Feedback(
-                            "${CircleRules.sanitize(name)} ditambahkan ke lingkaranku. " +
-                                "Ajak beliau berjamaah, bukan sekadar diingatkan."
-                        )
-                    },
-                    onRemove = { name ->
-                        store.removeCircleMember(name)
-                        feedback = Feedback("$name dihapus dari lingkaranku.", positive = false)
-                    },
-                    onToggleReminded = { name ->
-                        if (progress.isReminded(dayKey, name)) {
-                            progress.undoReminded(dayKey, name)
-                        } else {
-                            progress.markReminded(dayKey, name)
-                            feedback = Feedback(
-                                "Alhamdulillah, $name sudah diingatkan hari ini. Semoga Allah mudahkan."
+                    }
+                    if (wide) {
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    ContextualDalilCard(
+                                        item = contextual,
+                                        dalil = contextualDalil,
+                                        onAction = contextualAction,
+                                    )
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    DalilHariIniCard(
+                                        dalil = dailyDalil,
+                                        onOpenDalil = onOpenDalil,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            ContextualDalilCard(
+                                item = contextual,
+                                dalil = contextualDalil,
+                                onAction = contextualAction,
                             )
                         }
-                    },
-                    onShare = { shareText(it) },
-                    reminderTextFor = { name ->
-                        CircleRules.reminderMessage(name, labelFor(lastWajibKind, isFriday))
-                    },
-                )
-            }
+                        item {
+                            DalilHariIniCard(
+                                dalil = dailyDalil,
+                                onOpenDalil = onOpenDalil,
+                            )
+                        }
+                    }
 
-            item {
-                ProgressSection(
-                    streak = streak,
-                    xp = totalXp,
-                    gems = totalGems,
-                    levelInfo = levelInfo,
-                    week = week,
-                    onStreakClick = { showStreakInfo = true },
-                )
-            }
+                    if (isEvening || tonightIntention != null) {
+                        item {
+                            NightIntentCard(
+                                existing = tonightIntention,
+                                tomorrowFajrLabel = Formatters.time(tomorrowFajr, tz),
+                                departSuggestions = listOf(30L, 20L, 15L).map {
+                                    Formatters.time(tomorrowFajr - it * 60_000L, tz)
+                                },
+                                onSave = { place, depart, companion ->
+                                    store.setNightIntention(place, depart, companion, tomorrowKey)
+                                    feedback = Feedback(
+                                        "Rencana Subuh besok disimpan. Alarm pagi akan membawanya, insya Allah."
+                                    )
+                                },
+                                onClear = {
+                                    store.clearNightIntention()
+                                    feedback = Feedback("Rencana malam dihapus.", positive = false)
+                                },
+                            )
+                        }
+                    }
 
-            if (!store.focusMode) {
-                item {
-                    AkhiratCard(onOpen = { showAkhirat = true })
+                    if (isEvening || store.isMuhasabahFilled(dayKey)) {
+                        item {
+                            MuhasabahCard(
+                                filledEasy = if (store.isMuhasabahFilled(dayKey)) store.muhasabahEasy else "",
+                                filledHindrance = store.muhasabahHindrance,
+                                onSave = { easy, hindrance ->
+                                    store.setMuhasabah(dayKey, easy, hindrance)
+                                    feedback = Feedback(
+                                        "Muhasabah disimpan. Semoga besok Allah mudahkan langkah kita."
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                HomePage.AKHIRAT -> {
+                    if (!store.focusMode) {
+                        item {
+                            AkhiratCard(onOpen = { showAkhirat = true })
+                        }
+                    } else {
+                        item {
+                            InfoNote(
+                                "Mode fokus aktif. Janji akhirat dan misi XP disembunyikan agar " +
+                                    "Beranda lebih tenang; matikan di Pengaturan → Tampilan & Aksesibilitas."
+                            )
+                        }
+                    }
                 }
             }
 
@@ -943,6 +1043,14 @@ ScheduleCard(
             }
         }
 
+        // Confetti berada di lapisan atas agar perayaan tetap terlihat di
+        // halaman mana pun saat misi harian selesai.
+        if (celebrateKey > 0 && !store.reduceMotion) {
+            ConfettiBurst(
+                trigger = celebrateKey,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
 
         AnimatedVisibility(
             visible = feedback != null,
@@ -977,6 +1085,7 @@ ScheduleCard(
             FlyGain(seed = flySeed, amount = flyAmount)
         }
     }
+
 
     if (showStreakInfo) {
         AlertDialog(
@@ -2068,6 +2177,75 @@ private fun HomeTopBar(
             }
         }
     }
+    }
+}
+
+/**
+ * Pemilih halaman Beranda: empat tab kartu yang ramah jari, menempel di
+ * bawah HomeTopBar saat daftar digulir. Warna mengikuti tema (aksen biru).
+ */
+@Composable
+private fun HomePageSelector(
+    selected: HomePage,
+    onSelect: (HomePage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HomePage.entries.forEach { item ->
+                    val active = selected == item
+                    val container by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface,
+                        label = "homePageContainer",
+                    )
+                    val content by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = "homePageContent",
+                    )
+                    Surface(
+                        onClick = { onSelect(item) },
+                        modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = container,
+                        contentColor = content,
+                        shadowElevation = if (active) 4.dp else 0.dp,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                item.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
