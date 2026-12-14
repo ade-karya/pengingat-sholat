@@ -67,6 +67,7 @@ import id.attauhid.sholatku.alarm.AlarmScheduler
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.location.LocationAutoRefresh
+import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.ui.DalilScreen
 import id.attauhid.sholatku.ui.HomeScreen
 import id.attauhid.sholatku.ui.PengingatSholatTheme
@@ -123,6 +124,15 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.BERANDA) }
+
+    // Notifikasi izin deteksi masjid membuka aplikasi langsung di Pengaturan.
+    LaunchedEffect(Unit) {
+        val activity = context as? ComponentActivity
+        if (activity?.intent?.getBooleanExtra(MosqueCheck.EXTRA_OPEN_MOSQUE_SETTINGS, false) == true) {
+            tab = Tab.ATUR
+            activity.intent.removeExtra(MosqueCheck.EXTRA_OPEN_MOSQUE_SETTINGS)
+        }
+    }
 
     fun reschedule() {
         AlarmScheduler.scheduleAll(context, store)

@@ -22,25 +22,22 @@ import kotlinx.coroutines.launch
 class PrayerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         // Pemeriksaan tindak lanjut deteksi masjid dalam rentang
-        // adzan → selesai Ba'diyah (berantai per offset menit).
+        // adzan → selesai Ba'diyah. Semua offset sudah dijadwalkan sekaligus
+        // saat alarm utama; jangan menjadwalkan ulang di sini (tidak ada
+        // alarm ganda, dan satu alarm yang terlewat tidak memutus rantai).
         if (intent?.action == MosqueCheck.ACTION) {
             val kind = intent.getStringExtra(MosqueCheck.EXTRA_KIND)?.let { name ->
                 runCatching { PrayerKind.valueOf(name) }.getOrNull()
             } ?: return
             val dayStart = intent.getLongExtra(MosqueCheck.EXTRA_DAY_START, 0L)
-            val trigger = intent.getLongExtra(MosqueCheck.EXTRA_TRIGGER, dayStart)
-            val currentOffset = intent.getIntExtra(MosqueCheck.EXTRA_OFFSET_MINUTES, MosqueCheck.FOLLOW_UP_MINUTES)
             if (dayStart <= 0L) return
-            val followStore = SettingsStore(context)
-            val cal = java.util.Calendar.getInstance(followStore.timeZone).apply { timeInMillis = dayStart }
-            val isFriday = cal.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
-            MosqueCheck.nextOffsetAfter(kind, isFriday, currentOffset)?.let { next ->
-                MosqueCheck.scheduleCheck(context, kind, dayStart, trigger, next)
-            }
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val result = MosqueCheck.checkAtPrayer(context, kind, dayStart)
+                    if (result.needsBackgroundPermission) {
+                        MosqueCheck.notifyBackgroundPermissionNeeded(context)
+                    }
                     if (result.atMosque && result.xpGained > 0) {
                         MosqueCheck.notifyDetected(context, kind, result)
                     }
@@ -94,16 +91,20 @@ class PrayerReceiver : BroadcastReceiver() {
         AlarmScheduler.scheduleAll(context, store)
         PrayerWidgetProvider.updateAll(context)
 
-        // Deteksi masjid pada shalat wajib: periksa sekarang, lalu sekali lagi
-        // 10 menit sesudah adzan (setelah iqamah) selama sakelarnya aktif.
+        // Deteksi masjid pada shalat wajib: periksa sekarang, lalu jadwalkan
+        // semua pemeriksaan susulan dalam rentang ini sekaligus (idempoten
+        // per offset) selama sakelarnya aktif.
         val kind = MosqueCheck.prayerKindFromReminderId(id)
         if (kind != null && store.mosqueCheckEnabled) {
             val dayStart = ScheduleBuilder.dayStartMillis(trigger, store)
-            MosqueCheck.scheduleFollowUp(context, kind, dayStart, trigger)
+            MosqueCheck.scheduleFollowUps(context, kind, dayStart, trigger)
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val result = MosqueCheck.checkAtPrayer(context, kind, dayStart)
+                    if (result.needsBackgroundPermission) {
+                        MosqueCheck.notifyBackgroundPermissionNeeded(context)
+                    }
                     if (result.atMosque && result.xpGained > 0) {
                         MosqueCheck.notifyDetected(context, kind, result)
                     }

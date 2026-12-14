@@ -181,6 +181,20 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
+- **v1.4.3** — rilis perbaikan di atas v1.4.2: **deteksi masjid diperbaiki** (penyebabnya server
+  Overpass tunggal `overpass-api.de` sering membalas 502 “at capacity”). Pencarian masjid
+  OpenStreetMap kini memakai beberapa server Overpass dengan failover otomatis (termasuk server
+  regional Asia), cadangan Photon/OSM bila semua server sibuk, cache yang tetap dipakai saat
+  internet mati, serta pesan yang membedakan “tidak ada masjid terpetakan dalam 1 km” dari
+  “layanan peta tidak dapat dihubungi”. Pemeriksaan otomatis kini benar-benar mensyaratkan izin
+  lokasi “Selalu” (sebelumnya izin foreground saja sehingga gagal senyap di latar belakang) dan
+  memberi kabar hening sekali bila izin itu belum ada; semua pemeriksaan susulan dalam rentang
+  adzan–Ba’diyah dijadwalkan sekaligus dan disusun ulang setelah perangkat menyala ulang.
+  Pemeriksaan manual dari tombol “Saya di masjid sekarang” menunggu fix GPS lebih lama dan
+  mengutamakan fix baru. Layar **Pengaturan, Beranda, Sunnah, dan Dalil** dipecah menjadi
+  halaman utama berbasis kartu dan halaman detail per kategori dengan tombol kembali —
+  semua fitur v1.4.2 tetap tersedia, tanpa perubahan hisab, jadwal, alarm, atau data.
+  Aturan deteksi tetap seperti v1.4.2: berada dalam ±250 m dari masjid OpenStreetMap.
 - **v1.4.2** — hasil analisis Duolingo dengan REA (rekayasa-balik tingkat desain), diadaptasi penuh
   tanpa akun/peringkat/hukuman: permata (dari XP tercatat, bukan pahala), misi harian 3 target +
   peti permata, liga personal mingguan, kalender rangkaian, pembekuan rangkaian dengan permata,

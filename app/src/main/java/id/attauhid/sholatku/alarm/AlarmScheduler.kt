@@ -14,7 +14,25 @@ import id.attauhid.sholatku.data.SettingsStore
 
 object AlarmScheduler {
     const val CHANNEL_ID = "waktu_sholat"
+
+    /** Kanal hening untuk kabar deteksi masjid & izin (bukan bunyi alarm). */
+    const val CHANNEL_STATUS = "status_deteksi_masjid"
+
     const val ACTION_PRAYER = "id.attauhid.sholatku.PRAYER_TIME"
+
+    fun ensureStatusChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL_STATUS) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_STATUS, "Kabar deteksi masjid (hening)", NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Bukan pengingat shalat: hanya kabar deteksi masjid dan izin lokasi"
+                setSound(null, null)
+                enableVibration(false)
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
