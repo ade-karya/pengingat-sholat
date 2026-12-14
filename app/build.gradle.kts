@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
+    // Token OAuth OpenStreetMap tersimpan terenkripsi (Android Keystore).
+    implementation(libs.androidx.security.crypto)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.paparazzi)
