@@ -22,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -133,6 +135,14 @@ import kotlin.math.roundToInt
 
 private data class Feedback(val message: String, val positive: Boolean = true)
 
+private enum class HomePage(val label: String) {
+    HARI_INI("Hari Ini"),
+    PROGRES("Progres"),
+    AMALAN("Amalan"),
+    AKHIRAT("Akhirat"),
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     store: SettingsStore,
@@ -209,6 +219,9 @@ fun HomeScreen(
     var flyAmount by remember { mutableStateOf(0) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
+    var homePageName by rememberSaveable { mutableStateOf(HomePage.HARI_INI.name) }
+    val homePage = HomePage.entries.firstOrNull { it.name == homePageName } ?: HomePage.HARI_INI
+    val homeListState = rememberLazyListState()
 
     val todayWajib = listOf(
         PrayerKind.FAJR to times.fajr,
@@ -351,7 +364,8 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            state = homeListState,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -370,6 +384,25 @@ fun HomeScreen(
                     onOpenSettings = onOpenSettings,
                 )
             }
+
+            stickyHeader(key = "home-page-tabs") {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(bottom = 6.dp),
+                ) {
+                    HomePageTabs(
+                        selected = homePage,
+                        onSelect = { page ->
+                            homePageName = page.name
+                            scope.launch { homeListState.scrollToItem(0) }
+                        },
+                    )
+                }
+            }
+
+            when (homePage) {
+                HomePage.HARI_INI -> {
 
             if (store.autoLocation && !hasLocation) {
                 item {
@@ -436,42 +469,6 @@ fun HomeScreen(
             }
 
             item {
-                DailyQuestCard(
-                    todayXp = todayXp,
-                    fardhuCount = completedCount,
-                    questAmalanTitle = questAmalan?.title,
-                    questAmalanDone = questAmalanDone,
-                    chestClaimed = progress.chestClaimed(dayKey),
-                    isFriday = isFriday,
-                    onClaimChest = { claimChest() },
-                )
-            }
-
-            item {
-                DalilHariIniCard(
-                    dalil = dailyDalil,
-                    onOpenDalil = onOpenDalil,
-                )
-            }
-
-            item {
-                AmalanCard(
-                    items = amalanToday,
-                    now = now,
-                    dayStart = dayStart,
-                    times = times,
-                    tz = tz,
-                    isDone = { progress.isAmalanDone(dayKey, it) },
-                    xpFor = { progress.xpForAmalan(dayKey, it) },
-                    onToggle = { toggleAmalan(it) },
-                )
-            }
-
-            item {
-                AkhiratCard(onOpen = { showAkhirat = true })
-            }
-
-            item {
                 QuickActions(
                     onOpenSunnah = onOpenSunnah,
                     onOpenKiblat = onOpenKiblat,
@@ -500,6 +497,101 @@ fun HomeScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 )
+            }
+                }
+                HomePage.PROGRES -> {
+            item {
+                DailyQuestCard(
+                    todayXp = todayXp,
+                    fardhuCount = completedCount,
+                    questAmalanTitle = questAmalan?.title,
+                    questAmalanDone = questAmalanDone,
+                    chestClaimed = progress.chestClaimed(dayKey),
+                    isFriday = isFriday,
+                    onClaimChest = { claimChest() },
+                )
+            }
+
+            item {
+                ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+                    SectionTitle(
+                        title = "Level & liga",
+                        subtitle = "Ringkasan XP minggu ini dan bulan ini",
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    LevelProgressBar(totalXp = totalXp, levelInfo = levelInfo)
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.height(12.dp))
+                    LeagueRow(weeklyXp = progress.weeklyXp(dayKey))
+                    Spacer(Modifier.height(12.dp))
+                    MonthlyGoalRow(monthlyAmalan = progress.monthlyAmalanCount(dayKey))
+                }
+            }
+
+            item {
+                ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+                    SectionTitle(
+                        title = "Kalender rangkaian",
+                        subtitle = "Hari dengan minimal satu shalat tercatat",
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    StreakCalendar(
+                        month = YearMonth.from(LocalDate.parse(dayKey)),
+                        today = LocalDate.parse(dayKey),
+                        isActive = { progress.dayActive(it.toString()) },
+                        isFrozen = { progress.isFrozen(it.toString()) },
+                    )
+                }
+            }
+
+            item {
+                ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+                    AchievementsRow(
+                        achievements = ProgressRules.achievements(
+                            totalPrayers = progress.totalCompleted(),
+                            totalAmalan = progress.totalAmalanCompleted(),
+                            totalXp = totalXp,
+                            bestStreak = progress.bestStreak(),
+                        )
+                    )
+                }
+            }
+
+            item {
+                InfoNote(
+                    "XP & permata hanya penanda progres aplikasi, bukan pahala. Masuk surga adalah " +
+                        "rahmat Allah; derajatnya sesuai amal yang diterima."
+                )
+            }
+                }
+                HomePage.AMALAN -> {
+            item {
+                DalilHariIniCard(
+                    dalil = dailyDalil,
+                    onOpenDalil = onOpenDalil,
+                )
+            }
+
+            item {
+                AmalanCard(
+                    items = amalanToday,
+                    now = now,
+                    dayStart = dayStart,
+                    times = times,
+                    tz = tz,
+                    isDone = { progress.isAmalanDone(dayKey, it) },
+                    xpFor = { progress.xpForAmalan(dayKey, it) },
+                    onToggle = { toggleAmalan(it) },
+                )
+            }
+
+                }
+                HomePage.AKHIRAT -> {
+            item {
+                AkhiratCard(onOpen = { showAkhirat = true })
+            }
+                }
             }
         }
 
@@ -657,6 +749,46 @@ fun HomeScreen(
 
     selected?.let { reminder ->
         ReminderDialog(reminder = reminder, tz = tz, onDismiss = { selected = null })
+    }
+}
+
+@Composable
+private fun HomePageTabs(
+    selected: HomePage,
+    onSelect: (HomePage) -> Unit,
+) {
+    ChunkyCard(contentPadding = PaddingValues(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HomePage.entries.forEach { page ->
+                val isSelected = page == selected
+                Surface(
+                    onClick = { onSelect(page) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    },
+                    contentColor = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    tonalElevation = 0.dp,
+                ) {
+                    Text(
+                        page.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
