@@ -81,6 +81,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -110,6 +111,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.sin
 import id.attauhid.sholatku.R
@@ -162,6 +166,7 @@ import id.attauhid.sholatku.alarm.AlarmHealth
 import id.attauhid.sholatku.alarm.KhusyukManager
 import id.attauhid.sholatku.data.prayerTimesFor
 import id.attauhid.sholatku.location.MosqueCheck
+import id.attauhid.sholatku.location.OsmAuth
 import id.attauhid.sholatku.location.OsmContribution
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -299,6 +304,17 @@ fun HomeScreen(
     var celebrateKey by remember { mutableIntStateOf(0) }
     var mosqueChecking by remember { mutableStateOf(false) }
     var osmPending by remember { mutableStateOf<OsmPendingMosque?>(null) }
+    var osmAuthTick by remember { mutableIntStateOf(0) }
+    val osmLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(osmLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) osmAuthTick++
+        }
+        osmLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { osmLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val osmLoggedIn = remember(osmAuthTick) { OsmAuth.isLoggedIn(context) }
+    val osmUsername = remember(osmAuthTick) { OsmAuth.username(context) }
     var sessionAmalan by remember { mutableStateOf<Amalan?>(null) }
     var postPrayerKind by remember { mutableStateOf<PrayerKind?>(null) }
     var showNiatCheck by remember { mutableStateOf(false) }
@@ -1237,8 +1253,12 @@ fun HomeScreen(
     osmPending?.let { pending ->
         OsmContributionDialog(
             pending = pending,
+            isLoggedIn = osmLoggedIn,
+            accountName = osmUsername,
+            osmConfigured = OsmAuth.isConfigured,
             onDismiss = { osmPending = null },
             onFeedback = { msg, positive -> feedback = Feedback(msg, positive = positive) },
+            onAuthChanged = { osmAuthTick++ },
         )
     }
 
@@ -2215,8 +2235,12 @@ private data class OsmPendingMosque(
 @Composable
 private fun OsmContributionDialog(
     pending: OsmPendingMosque,
+    isLoggedIn: Boolean,
+    accountName: String?,
+    osmConfigured: Boolean,
     onDismiss: () -> Unit,
     onFeedback: (String, Boolean) -> Unit,
+    onAuthChanged: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2224,6 +2248,7 @@ private fun OsmContributionDialog(
     var sending by remember(pending) { mutableStateOf(false) }
     var sentUrl by remember(pending) { mutableStateOf<String?>(null) }
     var errorMessage by remember(pending) { mutableStateOf<String?>(null) }
+    var successMessage by remember(pending) { mutableStateOf<String?>(null) }
 
     fun openUrl(url: String) {
         runCatching {
@@ -2251,6 +2276,59 @@ private fun OsmContributionDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (isLoggedIn) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Masuk sebagai ${accountName ?: "akun OpenStreetMap"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                OsmAuth.logout(context)
+                                onAuthChanged()
+                                onFeedback("Anda sudah keluar dari OpenStreetMap di aplikasi.", true)
+                            },
+                        ) { Text("Keluar") }
+                    }
+                } else if (osmConfigured) {
+                    ChunkyButton(
+                        text = "Masuk dengan OpenStreetMap",
+                        onClick = {
+                            runCatching { OsmAuth.beginLogin(context) }
+                                .onSuccess { url ->
+                                    openUrl(url)
+                                    onFeedback(
+                                        "Selesaikan login di browser OpenStreetMap. " +
+                                            "Setelah berhasil, aplikasi kembali otomatis.",
+                                        true,
+                                    )
+                                    onDismiss()
+                                }
+                                .onFailure {
+                                    errorMessage = "Login OSM belum dapat dimulai: " +
+                                        (it.message ?: "kesalahan tidak diketahui")
+                                }
+                        },
+                        icon = Icons.Filled.LocationOn,
+                    )
+                    Text(
+                        "Login dibuka di browser resmi OpenStreetMap (OAuth). " +
+                            "Password Anda tidak pernah masuk ke aplikasi ini; " +
+                            "token sesi disimpan terenkripsi di perangkat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        "Login akun OpenStreetMap belum dikonfigurasi di aplikasi ini. " +
+                            "Anda tetap dapat memakai editor OSM atau Google Maps di bawah.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -2268,8 +2346,7 @@ private fun OsmContributionDialog(
                 )
                 if (sentUrl != null) {
                     Text(
-                        "Catatan terkirim ke OpenStreetMap. Mapper akan meninjaunya " +
-                            "lalu menambahkannya ke peta. Syukran.",
+                        successMessage ?: "Terkirim ke OpenStreetMap. Syukran.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -2283,6 +2360,38 @@ private fun OsmContributionDialog(
                     )
                 }
                 if (sentUrl == null) {
+                    if (isLoggedIn) {
+                        ChunkyButton(
+                            text = if (sending) "Menambahkan titik\u2026" else "Tambahkan titik masjid (akun saya)",
+                            onClick = {
+                                if (sending) return@ChunkyButton
+                                sending = true
+                                errorMessage = null
+                                scope.launch {
+                                    OsmAuth.createMosqueNode(
+                                        context, pending.latitude, pending.longitude,
+                                        name.ifBlank { null },
+                                    ).fold(
+                                        onSuccess = { url ->
+                                            sentUrl = url
+                                            successMessage = "Titik masjid ditambahkan ke " +
+                                                "OpenStreetMap atas nama akun Anda dan langsung " +
+                                                "menjadi data publik OSM (tampilan peta dapat " +
+                                                "menyesuaikan beberapa menit). Syukran."
+                                        },
+                                        onFailure = { e ->
+                                            errorMessage = "Gagal menambahkan titik" +
+                                                (e.message?.let { ": $it" } ?: ".") +
+                                                " Coba lagi atau gunakan editor di bawah."
+                                        },
+                                    )
+                                    sending = false
+                                }
+                            },
+                            icon = Icons.Filled.LocationOn,
+                            enabled = !sending,
+                        )
+                    }
                     ChunkyButton(
                         text = if (sending) "Mengirim catatan\u2026" else "Kirim catatan ke OpenStreetMap",
                         onClick = {
@@ -2293,7 +2402,11 @@ private fun OsmContributionDialog(
                                 OsmContribution.createNote(
                                     pending.latitude, pending.longitude, name.ifBlank { null },
                                 ).fold(
-                                    onSuccess = { url -> sentUrl = url },
+                                    onSuccess = { url ->
+                                        sentUrl = url
+                                        successMessage = "Catatan terkirim ke OpenStreetMap. " +
+                                            "Mapper akan meninjaunya lalu menambahkannya ke peta. Syukran."
+                                    },
                                     onFailure = { e ->
                                         errorMessage = "Gagal mengirim catatan" +
                                             (e.message?.let { ": $it" } ?: ".") +

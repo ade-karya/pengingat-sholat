@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.m3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.security.crypto)
     // Fase 3: QR kode masjid (tampil via ZXing, pindai via CameraX + ML Kit bundled).
     implementation(libs.zxing.core)
     implementation(libs.androidx.camera.core)
