@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import id.attauhid.sholatku.data.SettingsStore
+import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.widget.PrayerWidgetProvider
 
 /**
@@ -28,6 +29,9 @@ class BootReceiver : BroadcastReceiver() {
             store.updateTimeZoneFromDevice()
         }
         AlarmScheduler.scheduleAll(context, store)
+        // Alarm susulan deteksi masjid hilang saat reboot/perubahan waktu;
+        // susun ulang sisa rentang shalat hari ini (idempoten per offset).
+        MosqueCheck.rescheduleTodayFollowUps(context, store)
         PrayerWidgetProvider.updateAll(context)
     }
 

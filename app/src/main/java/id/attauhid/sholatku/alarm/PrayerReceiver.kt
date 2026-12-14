@@ -68,19 +68,16 @@ class PrayerReceiver : BroadcastReceiver() {
                 runCatching { PrayerKind.valueOf(name) }.getOrNull()
             } ?: return
             val dayStart = intent.getLongExtra(MosqueCheck.EXTRA_DAY_START, 0L)
-            val trigger = intent.getLongExtra(MosqueCheck.EXTRA_TRIGGER, dayStart)
-            val currentOffset = intent.getIntExtra(MosqueCheck.EXTRA_OFFSET_MINUTES, MosqueCheck.FOLLOW_UP_MINUTES)
             if (dayStart <= 0L) return
-            val followStore = SettingsStore(context)
-            val cal = Calendar.getInstance(followStore.timeZone).apply { timeInMillis = dayStart }
-            val isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
-            MosqueCheck.nextOffsetAfter(kind, isFriday, currentOffset)?.let { next ->
-                MosqueCheck.scheduleCheck(context, kind, dayStart, trigger, next)
-            }
+            // Semua offset sudah dijadwalkan sekaligus saat alarm utama; jangan
+            // menjadwalkan ulang di sini agar tidak ada alarm ganda.
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val result = MosqueCheck.checkAtPrayer(context, kind, dayStart)
+                    if (result.needsBackgroundPermission) {
+                        MosqueCheck.notifyBackgroundPermissionNeeded(context)
+                    }
                     if (result.atMosque && result.xpGained > 0) {
                         MosqueCheck.notifyDetected(context, kind, result)
                     }
@@ -192,11 +189,16 @@ class PrayerReceiver : BroadcastReceiver() {
         // Deteksi masjid pada shalat wajib: periksa sekarang, lalu sekali lagi
         // 10 menit sesudah adzan (setelah iqamah) selama sakelarnya aktif.
         if (kind != null && store.mosqueCheckEnabled) {
-            MosqueCheck.scheduleFollowUp(context, kind, dayStart, trigger)
+            // Jadwalkan semua offset susulan sekarang (idempoten, request code
+            // per offset), lalu periksa sekali pada adzan.
+            MosqueCheck.scheduleFollowUps(context, kind, dayStart, trigger)
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val result = MosqueCheck.checkAtPrayer(context, kind, dayStart)
+                    if (result.needsBackgroundPermission) {
+                        MosqueCheck.notifyBackgroundPermissionNeeded(context)
+                    }
                     if (result.atMosque && result.xpGained > 0) {
                         MosqueCheck.notifyDetected(context, kind, result)
                     }
@@ -407,7 +409,7 @@ class PrayerReceiver : BroadcastReceiver() {
             try {
                 val store = SettingsStore(context)
                 val result: MosqueCheckResult = if (store.mosqueCheckEnabled) {
-                    MosqueCheck.checkAtPrayer(context, kind, dayStart)
+                    MosqueCheck.checkAtPrayer(context, kind, dayStart, manualLocation = true)
                 } else {
                     MosqueCheckResult(
                         message = "Deteksi masjid nonaktif. Bila sudah shalat, ketuk “Sudah shalat”.",

@@ -249,6 +249,15 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.BERANDA) }
 
+    // Notifikasi izin deteksi masjid membuka aplikasi langsung di Pengaturan.
+    LaunchedEffect(Unit) {
+        val activity = context as? ComponentActivity
+        if (activity?.intent?.getBooleanExtra(MosqueCheck.EXTRA_OPEN_MOSQUE_SETTINGS, false) == true) {
+            tab = Tab.ATUR
+            activity.intent.removeExtra(MosqueCheck.EXTRA_OPEN_MOSQUE_SETTINGS)
+        }
+    }
+
     fun reschedule() {
         AlarmScheduler.scheduleAll(context, store)
         PrayerWidgetProvider.updateAll(context)
@@ -379,7 +388,11 @@ private fun AppRoot(store: SettingsStore, progress: ProgressStore) {
             return
         }
         val (kind, _) = candidate
-        Toast.makeText(context, "Mencari lokasi dan masjid terdekat…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            "Mencari lokasi dan masjid terdekat (bisa sampai ±30 detik)…",
+            Toast.LENGTH_SHORT,
+        ).show()
         scope.launch {
             val result = MosqueCheck.checkNow(context, kind, dayStart)
             val gemsText = if (result.gemsGained > 0) " +${result.gemsGained} permata." else ""

@@ -23,12 +23,15 @@ import id.attauhid.sholatku.data.ProgressRules
 import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.SettingsStore
+import id.attauhid.sholatku.data.prayerTimesFor
 import id.attauhid.sholatku.widget.PrayerWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.util.TimeZone
 
 data class MosqueCheckResult(
     val atMosque: Boolean = false,
@@ -43,6 +46,12 @@ data class MosqueCheckResult(
     /** Sampel GPS sah yang sudah terkumpul untuk masjid ini (bila belum terverifikasi). */
     val pendingSamples: Int = 0,
     val verifiedSamples: Int = 0,
+    /**
+     * Pemeriksaan otomatis tidak berjalan karena izin lokasi “selalu” belum
+     * diberikan. Penerima alarm memakai ini untuk memberi kabar hening sekali
+     * per hari — bukan kegagalan senyap.
+     */
+    val needsBackgroundPermission: Boolean = false,
     val message: String,
 )
 
@@ -66,6 +75,9 @@ object MosqueCheck {
     const val EXTRA_DAY_START = "day_start"
     const val EXTRA_TRIGGER = "trigger"
     const val EXTRA_OFFSET_MINUTES = "offset_minutes"
+
+    /** Dipakai notifikasi izin: buka aplikasi langsung di tab Pengaturan. */
+    const val EXTRA_OPEN_MOSQUE_SETTINGS = "open_mosque_settings"
     const val FOLLOW_UP_MINUTES = 10
 
     /**
@@ -96,12 +108,24 @@ object MosqueCheck {
     fun windowEndMillis(kind: PrayerKind, isFriday: Boolean, triggerMillis: Long): Long =
         triggerMillis + windowMinutes(kind, isFriday) * 60_000L
 
-    private const val FIX_TIMEOUT_MS = 8_000L
+    /** Pemeriksaan otomatis: cepat, karena berjalan dari broadcast alarm. */
+    private const val AUTO_FIX_TIMEOUT_MS = 8_000L
 
-    /** Untuk verifikasi, last-known hanya diterima bila ≤2 menit (bukan 30 menit). */
-    private const val VERIFY_LAST_KNOWN_MAX_AGE_MS = 2 * 60_000L
+    /**
+     * Pemeriksaan manual: pengguna menunggu dengan sadar, jadi beri waktu GPS
+     * lebih lapang (12 detik) dan izinkan last-known ≤5 menit sebagai titik
+     * pencarian. Ini TIDAK melonggarkan verifikasi: sampel tetap harus bukan
+     * mock, akurasi ≤100 m, radius ≤250 m, dan dua fix berbeda waktu.
+     */
+    private const val MANUAL_FIX_TIMEOUT_MS = 12_000L
+    private const val AUTO_LAST_KNOWN_MAX_AGE_MS = 2 * 60_000L
+    private const val MANUAL_LAST_KNOWN_MAX_AGE_MS = 5 * 60_000L
     private const val MANUAL_SAMPLE_GAP_MS = 20_000L
     private const val MANUAL_MAX_ATTEMPTS = 3
+
+    private const val NOTICE_PREFS = "pengingat_sholat_mosque_notice"
+    private const val NOTICE_PERMISSION_DAY = "permission_day"
+    private const val NOTICE_PERMISSION_ID = 4217
 
     fun prayerKindFromReminderId(reminderId: String): PrayerKind? {
         if (!reminderId.startsWith("wajib_")) return null
@@ -115,11 +139,17 @@ object MosqueCheck {
         }
     }
 
-    /** Pemeriksaan otomatis dari alarm (memerlukan sakelar aktif): satu sampel per giliran. */
+    /**
+     * Pemeriksaan dari latar belakang (alarm atau aksi notifikasi; memerlukan
+     * sakelar aktif dan izin lokasi “selalu”): satu sampel per giliran.
+     * [manualLocation] dipakai aksi notifikasi yang diketuk pengguna agar
+     * toleransi fix sama dengan tombol manual di Beranda.
+     */
     suspend fun checkAtPrayer(
         context: Context,
         kind: PrayerKind,
         dayStartMillis: Long,
+        manualLocation: Boolean = false,
     ): MosqueCheckResult {
         val store = SettingsStore(context)
         if (!store.mosqueCheckEnabled) {
@@ -131,9 +161,19 @@ object MosqueCheck {
             return MosqueCheckResult(
                 message = "Izin lokasi “selalu” untuk deteksi masjid belum diberikan. " +
                     "Buka Pengaturan → Masjid & Nilai lalu izinkan “Selalu”.",
+                needsBackgroundPermission = true,
             )
         }
-        return sampleOnce(context, store, kind, dayStartMillis)
+        return try {
+            sampleOnce(context, store, kind, dayStartMillis, manual = manualLocation)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            MosqueCheckResult(
+                message = "Pemeriksaan masjid otomatis gagal. Catat shalat secara manual bila " +
+                    "sudah menunaikannya.",
+            )
+        }
     }
 
     /**
@@ -153,7 +193,16 @@ object MosqueCheck {
         }
         var last: MosqueCheckResult? = null
         for (attempt in 0 until MANUAL_MAX_ATTEMPTS) {
-            val result = sampleOnce(context, store, kind, dayStartMillis)
+            val result = try {
+                sampleOnce(context, store, kind, dayStartMillis, manual = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                MosqueCheckResult(
+                    message = "Pemeriksaan masjid gagal. Coba lagi sebentar, atau catat shalat " +
+                        "secara manual.",
+                )
+            }
             last = result
             if (result.atMosque || result.pendingSamples == 0) return result
             if (attempt < MANUAL_MAX_ATTEMPTS - 1) delay(MANUAL_SAMPLE_GAP_MS)
@@ -166,10 +215,12 @@ object MosqueCheck {
         store: SettingsStore,
         kind: PrayerKind,
         dayStartMillis: Long,
+        manual: Boolean,
     ): MosqueCheckResult {
-        val location = obtainVerificationLocation(context)
+        val location = obtainVerificationLocation(context, manual = manual)
             ?: return MosqueCheckResult(
-                message = "Lokasi belum tersedia. Pastikan GPS menyala lalu coba lagi.",
+                message = "Lokasi belum tersedia. Pastikan GPS menyala, lalu coba lagi di area " +
+                    "terbuka.",
             )
 
         val label = kind.label
@@ -190,17 +241,30 @@ object MosqueCheck {
             )
         }
 
-        val nearest = MosqueFinder.nearest(context, location.latitude, location.longitude)
-            .getOrNull()
-            ?: return MosqueCheckResult(
-                message = "Masjid terdekat tidak dapat dicari. Periksa internet, atau catat shalat secara manual.",
+        val search = MosqueFinder.nearest(context, location.latitude, location.longitude)
+        val nearest = when (search) {
+            is MosqueSearchResult.Found -> search.mosque
+            is MosqueSearchResult.NoneNearby -> return MosqueCheckResult(
+                message = "$label: tidak ada masjid terpetakan di OpenStreetMap dalam radius " +
+                    "${MosqueFinder.SEARCH_RADIUS_METERS / 1_000} km dari lokasi Anda. Data OSM " +
+                    "bisa belum lengkap; catat shalat secara manual bila sudah menunaikannya.",
             )
+            MosqueSearchResult.Unavailable -> return MosqueCheckResult(
+                message = "$label: layanan peta (OpenStreetMap) tidak dapat dihubungi. Periksa " +
+                    "koneksi internet lalu coba lagi; shalat tetap dapat dicatat manual.",
+            )
+        }
 
         if (nearest.distanceMeters > MosqueFinder.AT_MOSQUE_RADIUS_METERS) {
+            val cacheNote = if (search.staleCache) {
+                " Data masjid berasal dari cache lama karena layanan peta tidak terjangkau."
+            } else {
+                ""
+            }
             return MosqueCheckResult(
                 nearest = nearest,
                 message = "$label: masjid terdekat ${nearest.name} berjarak " +
-                    "${MosqueFinder.formatDistance(nearest.distanceMeters)}. " +
+                    "${MosqueFinder.formatDistance(nearest.distanceMeters)}.$cacheNote " +
                     "Catat shalat secara manual bila sudah menunaikannya.",
             )
         }
@@ -208,7 +272,10 @@ object MosqueCheck {
 
         val dayKey = ProgressStore.dayKey(dayStartMillis, store.timeZone)
         val sample = LocationSample(
-            fixTimeMs = location.time,
+            // Waktu fix dari penyedia lokasi, bukan waktu pemeriksaan: dua
+            // pemeriksaan yang memakai fix last-known yang sama tidak boleh
+            // terhitung sebagai dua sampel berbeda waktu.
+            fixTimeMs = location.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
             mosqueName = nearest.name,
             distanceMeters = nearest.distanceMeters,
             accuracyMeters = accuracy,
@@ -294,16 +361,22 @@ object MosqueCheck {
     }
 
     /**
-     * Fix untuk verifikasi: fix baru diutamakan; last-known hanya bila
-     * berumur ≤2 menit. Fix kedaluwarsa tidak dipakai menghitung sampel.
+     * Titik untuk pemeriksaan masjid. Pemeriksaan manual boleh menunggu fix
+     * lebih lama dan memakai last-known ≤5 menit agar tetap bisa dipakai di
+     * dalam ruangan; pemeriksaan otomatis tetap ketat (8 detik/≤2 menit)
+     * karena berjalan dari latar belakang. Aturan verifikasi dua sampel di
+     * [MosqueVerification] tidak berubah.
      */
-    private suspend fun obtainVerificationLocation(context: Context): Location? {
+    private suspend fun obtainVerificationLocation(context: Context, manual: Boolean): Location? {
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
-        val fresh = LocationAutoRefresh.getSingleFix(manager, FIX_TIMEOUT_MS)
+        val timeoutMs = if (manual) MANUAL_FIX_TIMEOUT_MS else AUTO_FIX_TIMEOUT_MS
+        val fresh = LocationAutoRefresh.getSingleFix(manager, timeoutMs)
         if (fresh != null) return fresh
+
+        val maxAgeMs = if (manual) MANUAL_LAST_KNOWN_MAX_AGE_MS else AUTO_LAST_KNOWN_MAX_AGE_MS
         val now = System.currentTimeMillis()
         return LocationAutoRefresh.bestLastKnown(manager)
-            ?.takeIf { now - it.time in 0..VERIFY_LAST_KNOWN_MAX_AGE_MS }
+            ?.takeIf { it.time > 0L && now - it.time in 0..maxAgeMs }
     }
 
     @Suppress("DEPRECATION")
@@ -316,14 +389,36 @@ object MosqueCheck {
     fun nextOffsetAfter(kind: PrayerKind, isFriday: Boolean, afterOffsetMinutes: Int): Int? =
         checkOffsetsMinutes(kind, isFriday).firstOrNull { it > afterOffsetMinutes }
 
-    /** Jadwalkan pemeriksaan pertama sesudah adzan ([FOLLOW_UP_MINUTES] menit). */
-    fun scheduleFollowUp(
+    /**
+     * Jadwalkan seluruh pemeriksaan susulan dalam rentang shalat sekaligus
+     * (bukan berantai hanya dari pemeriksaan +10 menit). Bila satu alarm
+     * susulan terlewat — mis. perangkat baru dinyalakan — alarm berikutnya
+     * tetap terjadwal. Request code tiap offset stabil, jadi penjadwalan
+     * ulang tidak menggandakan alarm.
+     */
+    fun scheduleFollowUps(
         context: Context,
         kind: PrayerKind,
         dayStartMillis: Long,
         triggerMillis: Long,
     ) {
-        scheduleCheck(context, kind, dayStartMillis, triggerMillis, FOLLOW_UP_MINUTES)
+        val store = SettingsStore(context)
+        if (!store.mosqueCheckEnabled) return
+        val isFriday = java.util.Calendar.getInstance(store.timeZone).apply {
+            timeInMillis = dayStartMillis
+        }.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+        val now = System.currentTimeMillis()
+        checkOffsetsMinutes(kind, isFriday)
+            .filter { it > 0 }
+            .forEach { offset ->
+                val at = triggerMillis + offset * 60_000L
+                // Offset yang sudah lewat tidak dijadwalkan ulang (nanti akan
+                // ditarik ke “sekarang+1 menit” dan bertabrakan dengan
+                // pemeriksaan yang sedang berjalan).
+                if (at > now + 15_000L) {
+                    scheduleCheck(context, kind, dayStartMillis, triggerMillis, offset)
+                }
+            }
     }
 
     /** Jadwalkan satu pemeriksaan pada menit ke-[offsetMinutes] sejak adzan. */
@@ -351,6 +446,36 @@ object MosqueCheck {
             }
         } catch (_: SecurityException) {
             runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
+        }
+    }
+
+    /**
+     * Susun ulang tindak lanjut hari ini setelah boot/perubahan waktu: alarm
+     * AlarmManager hilang saat perangkat dimatikan, sedangkan jadwal shalat
+     * hari ini masih tersisa. Sampel lama ikut dibersihkan karena alarm yang
+     * menjadwalkannya sudah tidak ada.
+     */
+    fun rescheduleTodayFollowUps(context: Context, store: SettingsStore) {
+        if (!store.mosqueCheckEnabled) return
+        cancelFollowUps(context, store)
+        val now = System.currentTimeMillis()
+        val dayStart = ScheduleBuilder.dayStartMillis(now, store)
+        val times = store.prayerTimesFor(dayStart)
+        val isFriday = java.util.Calendar.getInstance(store.timeZone).apply {
+            timeInMillis = dayStart
+        }.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+        for (kind in ProgressStore.WAJIB) {
+            val trigger = when (kind) {
+                PrayerKind.FAJR -> times.fajr
+                PrayerKind.DHUHR -> times.dhuhr
+                PrayerKind.ASR -> times.asr
+                PrayerKind.MAGHRIB -> times.maghrib
+                PrayerKind.ISHA -> times.isha
+                else -> null
+            } ?: continue
+            if (now < windowEndMillis(kind, isFriday, trigger)) {
+                scheduleFollowUps(context, kind, dayStart, trigger)
+            }
         }
     }
 
@@ -409,7 +534,7 @@ object MosqueCheck {
             PackageManager.PERMISSION_GRANTED
         ) return
 
-        AlarmScheduler.ensureChannel(context)
+        AlarmScheduler.ensureExtraChannels(context)
         val openIntent = PendingIntent.getActivity(
             context,
             0,
@@ -441,6 +566,54 @@ object MosqueCheck {
             .build()
         runCatching {
             NotificationManagerCompat.from(context).notify(mosque.name.hashCode(), notification)
+        }
+    }
+
+    /**
+     * Kabar hening sekali per hari bila izin lokasi “selalu” belum ada.
+     * Tanpa ini, pemeriksaan otomatis dari alarm berhenti tanpa jejak yang
+     * terlihat pengguna. Tidak memakai foreground service dan tidak
+     * mengubah kebijakan offline-first: hanya notifikasi status lokal.
+     */
+    fun notifyBackgroundPermissionNeeded(context: Context) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val prefs = context.applicationContext
+            .getSharedPreferences(NOTICE_PREFS, Context.MODE_PRIVATE)
+        val today = ProgressStore.dayKey(System.currentTimeMillis(), TimeZone.getDefault())
+        if (prefs.getString(NOTICE_PERMISSION_DAY, null) == today) return
+        prefs.edit().putString(NOTICE_PERMISSION_DAY, today).apply()
+
+        AlarmScheduler.ensureExtraChannels(context)
+        val openIntent = PendingIntent.getActivity(
+            context,
+            NOTICE_PERMISSION_ID,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                putExtra(EXTRA_OPEN_MOSQUE_SETTINGS, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = "Izinkan lokasi “Selalu” di Pengaturan → Masjid & Nilai agar deteksi " +
+            "otomatis saat shalat dapat berjalan. Tanpa izin itu, pemeriksaan masjid " +
+            "tidak dapat dilakukan dari latar belakang."
+        val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setContentTitle("Deteksi masjid otomatis belum aktif")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTICE_PERMISSION_ID, notification)
         }
     }
 }
