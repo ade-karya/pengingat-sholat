@@ -5,7 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -127,7 +130,15 @@ import kotlin.math.sqrt
 
 // ------------------------------------------------------------------ Pengaturan
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class SettingsPage { Hub, Lokasi, Masjid, Hisab, Notifikasi, Tentang }
+
+private data class SettingsCategory(
+    val page: SettingsPage,
+    val icon: ImageVector,
+    val title: String,
+    val summary: String,
+)
+
 @Composable
 fun SettingsScreen(
     store: SettingsStore,
@@ -136,346 +147,64 @@ fun SettingsScreen(
     onMosquePermissionClick: () -> Unit,
     onChanged: () -> Unit,
 ) {
-    val context = LocalContext.current
     var showCityDialog by rememberSaveable { mutableStateOf(false) }
     var showMethodDialog by rememberSaveable { mutableStateOf(false) }
     var permissionTick by remember { mutableIntStateOf(0) }
+    var pageName by rememberSaveable { mutableStateOf(SettingsPage.Hub.name) }
+    val page = SettingsPage.entries.firstOrNull { it.name == pageName } ?: SettingsPage.Hub
 
     // Segarkan status izin tiap kali layar terlihat lagi (mis. sehabis dialog
-    // izin / Pengaturan Android). Bila izin “selalu” dicabut, deteksi masjid
-    // dimatikan agar sakelar tidak menampilkan keadaan yang menyesatkan.
+    // izin / Pengaturan Android). Sakelar deteksi masjid TIDAK dimatikan
+    // diam-diam bila izin "selalu" belum ada: teks status izin pada kartu
+    // Masjid & Nilai sudah menjelaskan izin yang masih kurang.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionTick++
-                if (store.mosqueCheckEnabled &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    !LocationAutoRefresh.hasBackgroundLocationPermission(context)
-                ) {
-                    store.updateMosqueCheckEnabled(false)
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            ScreenHeader(
-                eyebrow = "Preferensi",
-                title = "Pengaturan",
-                subtitle = "Sesuaikan lokasi, metode hisab, dan pengingat. Semua data tersimpan di perangkat Anda.",
-            )
-        }
+    fun backToHub() {
+        pageName = SettingsPage.Hub.name
+    }
 
-        item {
-            SectionCard("Lokasi & Jadwal", icon = Icons.Filled.LocationOn) {
-                LocationSummary(store)
-                Spacer(Modifier.height(8.dp))
-                SwitchRow(
-                    title = "Lokasi otomatis saat dibuka",
-                    subtitle = "GPS disegarkan dengan jeda aman tiap aplikasi dibuka; memilih kota manual mematikannya.",
-                    checked = store.autoLocation,
-                    icon = Icons.Filled.MyLocation,
-                ) { v -> store.updateAutoLocation(v); onChanged() }
-                Spacer(Modifier.height(8.dp))
-                ChunkyButton(
-                    text = "Perbarui lokasi sekarang",
-                    onClick = onGpsClick,
-                    icon = Icons.Filled.MyLocation,
-                )
-                AnimatedVisibility(
-                    visible = gpsMessage != null,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(140)),
-                ) {
-                    Column {
-                        Spacer(Modifier.height(8.dp))
-                        InfoNote(gpsMessage ?: "")
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                InfoNote(
-                    "Saat dibuka: koordinat terakhir < 10 menit langsung dipakai tanpa GPS; fix baru paling cepat " +
-                        "sekali per 3 menit dan berhenti setelah 6 detik. Jadwal hanya disusun ulang bila berpindah " +
-                        "> 1 km atau zona waktu berubah. Nama negara/provinsi/kota dibaca sekali lalu disimpan 30 hari."
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingRow(
-                    title = "Pilih kota / wilayah manual",
-                    value = store.areaLine(includeDistrict = true),
-                    onClick = { showCityDialog = true },
-                )
-                Spacer(Modifier.height(6.dp))
-                SettingRow(
-                    title = "Metode perhitungan",
-                    value = "${store.method.label} — ${store.method.description}",
-                    onClick = { showMethodDialog = true },
-                )
-            }
-        }
-
-        item {
-            SectionCard("Masjid & Nilai (XP)", icon = Icons.Filled.Mosque) {
-                val permissionStatus = remember(permissionTick, store.mosqueCheckEnabled) {
-                    when {
-                        !store.mosqueCheckEnabled -> "Nonaktif — lokasi tidak dibaca pada jam shalat."
-                        LocationAutoRefresh.hasBackgroundLocationPermission(context) ->
-                            "Izin “selalu” aktif: lokasi dibaca pada rentang shalat wajib."
-                        LocationAutoRefresh.hasLocationPermission(context) ->
-                            "Baru izin “saat aplikasi dibuka”. Izinkan “selalu” agar deteksi berjalan pada jam shalat."
-                        else -> "Izin lokasi belum diberikan."
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(9.dp).clip(CircleShape)
-                            .background(
-                                when {
-                                    store.mosqueCheckEnabled &&
-                                        LocationAutoRefresh.hasBackgroundLocationPermission(context) ->
-                                        MaterialTheme.colorScheme.primary
-                                    store.mosqueCheckEnabled -> Color(0xFFB97A00)
-                                    else -> MaterialTheme.colorScheme.outline
-                                }
-                            )
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        permissionStatus,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                SwitchRow(
-                    title = "Deteksi masjid pada jam shalat",
-                    subtitle = "Izinkan aplikasi membaca lokasi pada rentang tiap shalat wajib untuk mengetahui masjidnya.",
-                    checked = store.mosqueCheckEnabled,
-                    icon = Icons.Filled.Mosque,
-                ) { enabled ->
-                    store.updateMosqueCheckEnabled(enabled)
-                    if (enabled) {
-                        onMosquePermissionClick()
-                    } else {
-                        MosqueCheck.cancelFollowUps(context, store)
-                    }
-                    onChanged()
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Rentang baca lokasi — mulai masuk waktu (adzan) sampai Ba'diyah selesai: " +
-                        "Subuh ±20 menit, Dzuhur ±35 menit, Jumat ±30 menit, Ashar ±25 menit " +
-                        "(tanpa Ba'diyah), Maghrib ±20 menit, Isya ±30 menit. Pemeriksaan dilakukan " +
-                        "saat adzan, 10 menit kemudian (setelah iqamah), dan 3 menit sebelum rentang berakhir. " +
-                        "Di rentang itu pula tombol “Saya di masjid sekarang” di Beranda dapat dipakai " +
-                        "(izin aplikasi dibuka sudah cukup untuk tombol ini).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                AnimatedVisibility(
-                    visible = store.mosqueCheckEnabled ||
-                        !LocationAutoRefresh.hasBackgroundLocationPermission(context),
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(120)),
-                ) {
-                    Column {
-                        ChunkyButton(
-                            text = "Izinkan lokasi selalu",
-                            onClick = {
-                                store.updateMosqueCheckEnabled(true)
-                                onMosquePermissionClick()
-                                onChanged()
-                            },
-                            icon = Icons.Filled.MyLocation,
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                }
-                InfoNote(
-                    "Bila berada dalam ±250 m dari masjid (data OpenStreetMap), shalat tercatat otomatis " +
-                        "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
-                        "bonus +20 XP. Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan (atau saat " +
-                        "menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan berkelanjutan. " +
-                        "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
-                )
-            }
-        }
-
-        item {
-            SectionCard("Hisab & Pengingat Awal", icon = Icons.Filled.Explore) {
-                SubLabel("Mazhab untuk waktu Ashar")
-                Spacer(Modifier.height(6.dp))
-                Madhab.entries.forEach { m ->
-                    ChoiceRow(
-                        title = m.label,
-                        subtitle = m.description,
-                        selected = store.madhab == m,
-                    ) { store.updateMadhab(m); onChanged() }
-                    Spacer(Modifier.height(7.dp))
-                }
-                SubLabel("Ikhtiyat — menit pengaman sebelum waktu wajib")
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(0, 1, 2).forEach { v ->
-                        ChoiceChip(
-                            label = if (v == 0) "0 menit" else "+$v menit",
-                            selected = store.ikhtiyatMinutes == v,
-                        ) { store.setIkhtiyat(v); onChanged() }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                InfoNote(
-                    "Kemenag menambahkan ikhtiyat ±2 menit. Jadwal Kemenag resmi juga dapat berbeda 1–2 menit " +
-                        "karena ketinggian tempat & pembulatan — bila berbeda, dahulukan jadwal resmi setempat."
-                )
-                Spacer(Modifier.height(12.dp))
-                SubLabel("Pengingat awal sebelum waktu wajib")
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(0, 5, 10, 15).forEach { v ->
-                        ChoiceChip(
-                            label = if (v == 0) "Mati" else "$v menit",
-                            selected = store.preReminderMinutes == v,
-                        ) { store.setPreReminder(v); onChanged() }
-                    }
-                }
-            }
-        }
-
-        item {
-            SectionCard("Notifikasi", icon = Icons.Filled.NotificationsActive) {
-                SwitchRow("Bunyikan suara notifikasi", null, store.soundEnabled) { v ->
-                    store.setSound(v); onChanged()
-                }
-                SwitchRow("Getarkan perangkat", null, store.vibrateEnabled) { v ->
-                    store.setVibrate(v); onChanged()
-                }
-                Spacer(Modifier.height(6.dp))
-                InfoNote(
-                    "Pastikan mode Jangan Ganggu (DND) tidak memblokir aplikasi, dan baterai tidak dibatasi " +
-                        "secara agresif untuk aplikasi ini (Pengaturan baterai → Tanpa batasan), agar alarm tidak " +
-                        "terlambat pada sebagian ponsel."
-                )
-            }
-        }
-
-        item {
-            SectionCard("Shalat Wajib yang Diingatkan", icon = Icons.Filled.Mosque) {
-                listOf(PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR, PrayerKind.MAGHRIB, PrayerKind.ISHA).forEach { kind ->
-                    SwitchRow(
-                        title = if (kind == PrayerKind.DHUHR) "Dzuhur (Jumat diganti shalat Jumat)" else kind.label,
-                        subtitle = "${kind.rakaat} rakaat • ${kind.arabic}",
-                        checked = store.isWajibEnabled(kind),
-                        icon = wajibIcon(kind),
-                    ) { v -> store.setWajibEnabled(kind, v); onChanged() }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Pengingat sunnah diatur di tab Sunnah. Qabliyah dijadwalkan setelah masuk waktu " +
-                        "(setelah adzan, sebelum shalat fardhu).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            UpdateSectionCard()
-        }
-
-        item {
-            SectionCard("Tentang Hisab & Kehati-hatian", icon = Icons.AutoMirrored.Filled.MenuBook) {
-                SubLabel("Cara hisab")
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Aplikasi menghitung waktu matahari (deklinasi & equation of time) untuk koordinat lokasi Anda. " +
-                        "Batas Subuh/Isya ditentukan sudut matahari di bawah ufuk sesuai metode yang dipilih " +
-                        "(Kemenag: Subuh −20°, Isya −18°). Ini adalah ijtihad hisab para ahli falak — bukan wahyu — " +
-                        "sehingga perbedaan 1–3 menit antar lembaga adalah hal yang wajar.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(10.dp))
-                SubLabel("Dasar syar'i")
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "QS. An-Nisa' [4]: 103, QS. Al-Isra' [17]: 78, dan hadits Jibril (HR. Muslim 612). Jika Anda ragu " +
-                        "karena berada di perbatasan waktu, masjid terdekat, atau perjalanan jauh, ikuti jadwal resmi " +
-                        "(Kemenag setempat) dan tanda-tanda alam/adzan yang terdengar.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(10.dp))
-                SubLabel("Kalender Hijriah")
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Tanggal Masehi berganti tengah malam, sedangkan tanggal Hijriah yang ditampilkan aplikasi " +
-                        "berganti saat Maghrib (matahari terbenam): sesudah Maghrib label Hijriah sudah memakai " +
-                        "tanggal Islam berikutnya, dan penentu malam Ramadhan/Tarawih mengikuti tanggal Islam " +
-                        "pada malam itu. Angka harinya adalah kalender tabular (dapat berbeda ±1 hari dari " +
-                        "hisab/rukyat setempat); awal Ramadhan/Syawal/Dzulhijjah mengikuti keputusan pemerintah " +
-                        "melalui sidang isbat, bukan angka tabular aplikasi ini.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(10.dp))
-                SubLabel("Privasi")
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Tidak ada akun dan tidak ada pelacakan. Koordinat dan nama wilayah hanya disimpan di perangkat; " +
-                        "internet hanya dipakai saat Anda menekan “Periksa pembaruan”, dan saat lokasi pertama " +
-                        "dibaca untuk menemukan negara/provinsi/kota Anda.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            SectionCard("Kredit & lisensi") {
-                Text(
-                    "Ilustrasi permainan: OpenMoji — proyek emoji sumber terbuka (CC BY-SA 4.0, " +
-                        "openmoji.org). Ukuran gambar disesuaikan untuk aplikasi ini. " +
-                        "Font Nunito: SIL Open Font License 1.1.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Data masjid: kontributor OpenStreetMap (ODbL). Nama masjid hanya diambil saat " +
-                        "pemeriksaan masjid dan tidak disimpan di server mana pun.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            Text(
-                "Pengingat Sholat v${BuildConfig.VERSION_NAME} • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
-                    "Semoga bermanfaat — shalatlah tepat waktu berjamaah. 🤲",
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    when (page) {
+        SettingsPage.Hub -> SettingsHubPage(
+            store = store,
+            onOpen = { pageName = it.name },
+        )
+        SettingsPage.Lokasi -> LocationSettingsPage(
+            store = store,
+            gpsMessage = gpsMessage,
+            onGpsClick = onGpsClick,
+            onChanged = onChanged,
+            onCityClick = { showCityDialog = true },
+            onBack = ::backToHub,
+        )
+        SettingsPage.Masjid -> MosqueSettingsPage(
+            store = store,
+            gpsMessage = gpsMessage,
+            permissionTick = permissionTick,
+            onMosquePermissionClick = onMosquePermissionClick,
+            onChanged = onChanged,
+            onBack = ::backToHub,
+        )
+        SettingsPage.Hisab -> HisabSettingsPage(
+            store = store,
+            onChanged = onChanged,
+            onMethodClick = { showMethodDialog = true },
+            onBack = ::backToHub,
+        )
+        SettingsPage.Notifikasi -> NotificationSettingsPage(
+            store = store,
+            onChanged = onChanged,
+            onBack = ::backToHub,
+        )
+        SettingsPage.Tentang -> AboutSettingsPage(onBack = ::backToHub)
     }
 
     if (showCityDialog) {
@@ -508,6 +237,668 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { showMethodDialog = false }) { Text("Tutup") } },
         )
     }
+}
+
+// ------------------------------------------------------------------ Hub kategori
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsHubPage(store: SettingsStore, onOpen: (SettingsPage) -> Unit) {
+    val categories = listOf(
+        SettingsCategory(
+            page = SettingsPage.Lokasi,
+            icon = Icons.Filled.LocationOn,
+            title = "Lokasi & Jadwal",
+            summary = store.areaLine(includeDistrict = true),
+        ),
+        SettingsCategory(
+            page = SettingsPage.Masjid,
+            icon = Icons.Filled.Mosque,
+            title = "Masjid & Nilai",
+            summary = if (store.mosqueCheckEnabled) {
+                "Deteksi masjid aktif • shalat wajib yang diingatkan"
+            } else {
+                "Deteksi masjid nonaktif • shalat wajib yang diingatkan"
+            },
+        ),
+        SettingsCategory(
+            page = SettingsPage.Hisab,
+            icon = Icons.Filled.Explore,
+            title = "Hisab & Pengingat Awal",
+            summary = "${store.method.label} • ${store.madhab.label}",
+        ),
+        SettingsCategory(
+            page = SettingsPage.Notifikasi,
+            icon = Icons.Filled.NotificationsActive,
+            title = "Notifikasi",
+            summary = when {
+                store.soundEnabled && store.vibrateEnabled -> "Suara & getar aktif"
+                store.soundEnabled -> "Suara aktif, getar mati"
+                store.vibrateEnabled -> "Suara mati, getar aktif"
+                else -> "Suara & getar mati"
+            },
+        ),
+        SettingsCategory(
+            page = SettingsPage.Tentang,
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            title = "Tentang & Pembaruan",
+            summary = "Versi ${BuildConfig.VERSION_NAME} • tentang hisab, kredit & lisensi",
+        ),
+    )
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            ScreenHeader(
+                eyebrow = "Preferensi",
+                title = "Pengaturan",
+                subtitle = "Sesuaikan lokasi, metode hisab, dan pengingat. Semua data tersimpan di perangkat Anda.",
+            )
+        }
+        item {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 600.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        categories.chunked(2).forEach { rowCategories ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowCategories.forEach { category ->
+                                    SettingsCategoryCard(
+                                        icon = category.icon,
+                                        title = category.title,
+                                        summary = category.summary,
+                                        modifier = Modifier.weight(1f),
+                                    ) { onOpen(category.page) }
+                                }
+                                if (rowCategories.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        categories.forEach { category ->
+                            SettingsCategoryCard(
+                                icon = category.icon,
+                                title = category.title,
+                                summary = category.summary,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { onOpen(category.page) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryCard(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    ChunkyCard(modifier = modifier, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(icon, size = 46.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = "Buka",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Halaman detail
+
+@Composable
+private fun SettingsDetailHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+) {
+    Column {
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Kembali",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ScreenHeader(eyebrow = eyebrow, title = title, subtitle = subtitle)
+    }
+}
+
+@Composable
+private fun SettingsDetailPage(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    BackHandler { onBack() }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsDetailHeader(eyebrow = eyebrow, title = title, subtitle = subtitle, onBack = onBack)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun GpsMessageNote(gpsMessage: String?) {
+    AnimatedVisibility(
+        visible = gpsMessage != null,
+        enter = fadeIn(tween(200)),
+        exit = fadeOut(tween(140)),
+    ) {
+        Column {
+            Spacer(Modifier.height(8.dp))
+            InfoNote(gpsMessage ?: "")
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Lokasi & Jadwal
+
+@Composable
+private fun LocationSettingsPage(
+    store: SettingsStore,
+    gpsMessage: String?,
+    onGpsClick: () -> Unit,
+    onChanged: () -> Unit,
+    onCityClick: () -> Unit,
+    onBack: () -> Unit,
+) {
+    SettingsDetailPage(
+        eyebrow = "Pengaturan",
+        title = "Lokasi & Jadwal",
+        subtitle = "Wilayah yang dipakai untuk menyusun jadwal shalat.",
+        onBack = onBack,
+    ) {
+        item {
+            LocationSettingsCard(
+                store = store,
+                gpsMessage = gpsMessage,
+                onGpsClick = onGpsClick,
+                onChanged = onChanged,
+                onCityClick = onCityClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocationSettingsCard(
+    store: SettingsStore,
+    gpsMessage: String?,
+    onGpsClick: () -> Unit,
+    onChanged: () -> Unit,
+    onCityClick: () -> Unit,
+) {
+    SectionCard("Lokasi & Jadwal", icon = Icons.Filled.LocationOn) {
+        LocationSummary(store)
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            title = "Lokasi otomatis saat dibuka",
+            subtitle = "GPS disegarkan dengan jeda aman tiap aplikasi dibuka; memilih kota manual mematikannya.",
+            checked = store.autoLocation,
+            icon = Icons.Filled.MyLocation,
+        ) { v -> store.updateAutoLocation(v); onChanged() }
+        Spacer(Modifier.height(8.dp))
+        ChunkyButton(
+            text = "Perbarui lokasi sekarang",
+            onClick = onGpsClick,
+            icon = Icons.Filled.MyLocation,
+        )
+        GpsMessageNote(gpsMessage)
+        InfoNote(
+            "Saat dibuka: koordinat terakhir < 10 menit langsung dipakai tanpa GPS; fix baru paling cepat " +
+                "sekali per 3 menit dan berhenti setelah 6 detik. Jadwal hanya disusun ulang bila berpindah " +
+                "> 1 km atau zona waktu berubah. Nama negara/provinsi/kota dibaca sekali lalu disimpan 30 hari."
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingRow(
+            title = "Pilih kota / wilayah manual",
+            value = store.areaLine(includeDistrict = true),
+            onClick = onCityClick,
+        )
+    }
+}
+
+// ------------------------------------------------------------------ Masjid & Nilai
+
+@Composable
+private fun MosqueSettingsPage(
+    store: SettingsStore,
+    gpsMessage: String?,
+    permissionTick: Int,
+    onMosquePermissionClick: () -> Unit,
+    onChanged: () -> Unit,
+    onBack: () -> Unit,
+) {
+    SettingsDetailPage(
+        eyebrow = "Pengaturan",
+        title = "Masjid & Nilai",
+        subtitle = "Deteksi masjid, XP, dan shalat wajib yang diingatkan.",
+        onBack = onBack,
+    ) {
+        item {
+            MosqueSettingsCard(
+                store = store,
+                gpsMessage = gpsMessage,
+                permissionTick = permissionTick,
+                onMosquePermissionClick = onMosquePermissionClick,
+                onChanged = onChanged,
+            )
+        }
+        item {
+            WajibPrayerSettingsCard(store = store, onChanged = onChanged)
+        }
+    }
+}
+
+@Composable
+private fun MosqueSettingsCard(
+    store: SettingsStore,
+    gpsMessage: String?,
+    permissionTick: Int,
+    onMosquePermissionClick: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val context = LocalContext.current
+    SectionCard("Masjid & Nilai (XP)", icon = Icons.Filled.Mosque) {
+        val permissionStatus = remember(permissionTick, store.mosqueCheckEnabled) {
+            when {
+                !store.mosqueCheckEnabled -> "Nonaktif — lokasi tidak dibaca pada jam shalat."
+                LocationAutoRefresh.hasBackgroundLocationPermission(context) ->
+                    "Izin “selalu” aktif: lokasi dibaca pada rentang shalat wajib."
+                LocationAutoRefresh.hasLocationPermission(context) ->
+                    "Baru izin “saat aplikasi dibuka”. Izinkan “selalu” agar deteksi berjalan pada jam shalat."
+                else -> "Izin lokasi belum diberikan."
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(9.dp).clip(CircleShape)
+                    .background(
+                        when {
+                            store.mosqueCheckEnabled &&
+                                LocationAutoRefresh.hasBackgroundLocationPermission(context) ->
+                                MaterialTheme.colorScheme.primary
+                            store.mosqueCheckEnabled -> Color(0xFFB97A00)
+                            else -> MaterialTheme.colorScheme.outline
+                        }
+                    )
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                permissionStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        SwitchRow(
+            title = "Deteksi masjid pada jam shalat",
+            subtitle = "Izinkan aplikasi membaca lokasi pada rentang tiap shalat wajib untuk mengetahui masjidnya.",
+            checked = store.mosqueCheckEnabled,
+            icon = Icons.Filled.Mosque,
+        ) { enabled ->
+            store.updateMosqueCheckEnabled(enabled)
+            if (enabled) {
+                onMosquePermissionClick()
+            } else {
+                MosqueCheck.cancelFollowUps(context, store)
+            }
+            onChanged()
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Rentang baca lokasi — mulai masuk waktu (adzan) sampai Ba'diyah selesai: " +
+                "Subuh ±20 menit, Dzuhur ±35 menit, Jumat ±30 menit, Ashar ±25 menit " +
+                "(tanpa Ba'diyah), Maghrib ±20 menit, Isya ±30 menit. Pemeriksaan dilakukan " +
+                "saat adzan, 10 menit kemudian (setelah iqamah), dan 3 menit sebelum rentang berakhir. " +
+                "Di rentang itu pula tombol “Saya di masjid sekarang” di Beranda dapat dipakai " +
+                "(izin aplikasi dibuka sudah cukup untuk tombol ini).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        AnimatedVisibility(
+            visible = store.mosqueCheckEnabled ||
+                !LocationAutoRefresh.hasBackgroundLocationPermission(context),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(120)),
+        ) {
+            Column {
+                ChunkyButton(
+                    text = "Izinkan lokasi selalu",
+                    onClick = {
+                        store.updateMosqueCheckEnabled(true)
+                        onMosquePermissionClick()
+                        onChanged()
+                    },
+                    icon = Icons.Filled.MyLocation,
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        GpsMessageNote(gpsMessage)
+        InfoNote(
+            "Bila berada dalam ±250 m dari masjid (data OpenStreetMap), shalat tercatat otomatis " +
+                "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
+                "bonus +20 XP. Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan (atau saat " +
+                "menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan berkelanjutan. " +
+                "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan."
+        )
+    }
+}
+
+@Composable
+private fun WajibPrayerSettingsCard(store: SettingsStore, onChanged: () -> Unit) {
+    SectionCard("Shalat Wajib yang Diingatkan", icon = Icons.Filled.Mosque) {
+        listOf(PrayerKind.FAJR, PrayerKind.DHUHR, PrayerKind.ASR, PrayerKind.MAGHRIB, PrayerKind.ISHA).forEach { kind ->
+            SwitchRow(
+                title = if (kind == PrayerKind.DHUHR) "Dzuhur (Jumat diganti shalat Jumat)" else kind.label,
+                subtitle = "${kind.rakaat} rakaat • ${kind.arabic}",
+                checked = store.isWajibEnabled(kind),
+                icon = wajibIcon(kind),
+            ) { v -> store.setWajibEnabled(kind, v); onChanged() }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Pengingat sunnah diatur di tab Sunnah. Qabliyah dijadwalkan setelah masuk waktu " +
+                "(setelah adzan, sebelum shalat fardhu).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// ------------------------------------------------------------------ Hisab & Pengingat Awal
+
+@Composable
+private fun HisabSettingsPage(
+    store: SettingsStore,
+    onChanged: () -> Unit,
+    onMethodClick: () -> Unit,
+    onBack: () -> Unit,
+) {
+    SettingsDetailPage(
+        eyebrow = "Pengaturan",
+        title = "Hisab & Pengingat Awal",
+        subtitle = "Metode hisab, mazhab Ashar, dan pengingat awal.",
+        onBack = onBack,
+    ) {
+        item {
+            HisabSettingsCard(
+                store = store,
+                onChanged = onChanged,
+                onMethodClick = onMethodClick,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HisabSettingsCard(
+    store: SettingsStore,
+    onChanged: () -> Unit,
+    onMethodClick: () -> Unit,
+) {
+    SectionCard("Hisab & Pengingat Awal", icon = Icons.Filled.Explore) {
+        SettingRow(
+            title = "Metode perhitungan",
+            value = "${store.method.label} — ${store.method.description}",
+            onClick = onMethodClick,
+        )
+        Spacer(Modifier.height(12.dp))
+        SubLabel("Mazhab untuk waktu Ashar")
+        Spacer(Modifier.height(6.dp))
+        Madhab.entries.forEach { m ->
+            ChoiceRow(
+                title = m.label,
+                subtitle = m.description,
+                selected = store.madhab == m,
+            ) { store.updateMadhab(m); onChanged() }
+            Spacer(Modifier.height(7.dp))
+        }
+        SubLabel("Ikhtiyat — menit pengaman sebelum waktu wajib")
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(0, 1, 2).forEach { v ->
+                ChoiceChip(
+                    label = if (v == 0) "0 menit" else "+$v menit",
+                    selected = store.ikhtiyatMinutes == v,
+                ) { store.setIkhtiyat(v); onChanged() }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        InfoNote(
+            "Kemenag menambahkan ikhtiyat ±2 menit. Jadwal Kemenag resmi juga dapat berbeda 1–2 menit " +
+                "karena ketinggian tempat & pembulatan — bila berbeda, dahulukan jadwal resmi setempat."
+        )
+        Spacer(Modifier.height(12.dp))
+        SubLabel("Pengingat awal sebelum waktu wajib")
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(0, 5, 10, 15).forEach { v ->
+                ChoiceChip(
+                    label = if (v == 0) "Mati" else "$v menit",
+                    selected = store.preReminderMinutes == v,
+                ) { store.setPreReminder(v); onChanged() }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Notifikasi
+
+@Composable
+private fun NotificationSettingsPage(
+    store: SettingsStore,
+    onChanged: () -> Unit,
+    onBack: () -> Unit,
+) {
+    SettingsDetailPage(
+        eyebrow = "Pengaturan",
+        title = "Notifikasi",
+        subtitle = "Suara dan getaran pengingat shalat.",
+        onBack = onBack,
+    ) {
+        item {
+            NotificationSettingsCard(store = store, onChanged = onChanged)
+        }
+    }
+}
+
+@Composable
+private fun NotificationSettingsCard(store: SettingsStore, onChanged: () -> Unit) {
+    SectionCard("Notifikasi", icon = Icons.Filled.NotificationsActive) {
+        SwitchRow("Bunyikan suara notifikasi", null, store.soundEnabled) { v ->
+            store.setSound(v); onChanged()
+        }
+        SwitchRow("Getarkan perangkat", null, store.vibrateEnabled) { v ->
+            store.setVibrate(v); onChanged()
+        }
+        Spacer(Modifier.height(6.dp))
+        InfoNote(
+            "Pastikan mode Jangan Ganggu (DND) tidak memblokir aplikasi, dan baterai tidak dibatasi " +
+                "secara agresif untuk aplikasi ini (Pengaturan baterai → Tanpa batasan), agar alarm tidak " +
+                "terlambat pada sebagian ponsel."
+        )
+    }
+}
+
+// ------------------------------------------------------------------ Tentang & Pembaruan
+
+@Composable
+private fun AboutSettingsPage(onBack: () -> Unit) {
+    SettingsDetailPage(
+        eyebrow = "Pengaturan",
+        title = "Tentang & Pembaruan",
+        subtitle = "Pembaruan aplikasi, cara hisab, dan kredit.",
+        onBack = onBack,
+    ) {
+        item {
+            UpdateSectionCard()
+        }
+        item {
+            AboutHisabSettingsCard()
+        }
+        item {
+            CreditsSettingsCard()
+        }
+        item {
+            SettingsVersionFooter()
+        }
+    }
+}
+
+@Composable
+private fun AboutHisabSettingsCard() {
+    SectionCard("Tentang Hisab & Kehati-hatian", icon = Icons.AutoMirrored.Filled.MenuBook) {
+        SubLabel("Cara hisab")
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Aplikasi menghitung waktu matahari (deklinasi & equation of time) untuk koordinat lokasi Anda. " +
+                "Batas Subuh/Isya ditentukan sudut matahari di bawah ufuk sesuai metode yang dipilih " +
+                "(Kemenag: Subuh −20°, Isya −18°). Ini adalah ijtihad hisab para ahli falak — bukan wahyu — " +
+                "sehingga perbedaan 1–3 menit antar lembaga adalah hal yang wajar.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        SubLabel("Dasar syar'i")
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "QS. An-Nisa' [4]: 103, QS. Al-Isra' [17]: 78, dan hadits Jibril (HR. Muslim 612). Jika Anda ragu " +
+                "karena berada di perbatasan waktu, masjid terdekat, atau perjalanan jauh, ikuti jadwal resmi " +
+                "(Kemenag setempat) dan tanda-tanda alam/adzan yang terdengar.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        SubLabel("Kalender Hijriah")
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Tanggal Masehi berganti tengah malam, sedangkan tanggal Hijriah yang ditampilkan aplikasi " +
+                "berganti saat Maghrib (matahari terbenam): sesudah Maghrib label Hijriah sudah memakai " +
+                "tanggal Islam berikutnya, dan penentu malam Ramadhan/Tarawih mengikuti tanggal Islam " +
+                "pada malam itu. Angka harinya adalah kalender tabular (dapat berbeda ±1 hari dari " +
+                "hisab/rukyat setempat); awal Ramadhan/Syawal/Dzulhijjah mengikuti keputusan pemerintah " +
+                "melalui sidang isbat, bukan angka tabular aplikasi ini.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        SubLabel("Privasi")
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Tidak ada akun dan tidak ada pelacakan. Koordinat dan nama wilayah hanya disimpan di perangkat; " +
+                "internet hanya dipakai saat Anda menekan “Periksa pembaruan”, dan saat lokasi pertama " +
+                "dibaca untuk menemukan negara/provinsi/kota Anda.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CreditsSettingsCard() {
+    SectionCard("Kredit & lisensi") {
+        Text(
+            "Ilustrasi permainan: OpenMoji — proyek emoji sumber terbuka (CC BY-SA 4.0, " +
+                "openmoji.org). Ukuran gambar disesuaikan untuk aplikasi ini. " +
+                "Font Nunito: SIL Open Font License 1.1.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Data masjid: kontributor OpenStreetMap (ODbL). Nama masjid hanya diambil saat " +
+                "pemeriksaan masjid dan tidak disimpan di server mana pun.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsVersionFooter() {
+    Text(
+        "Pengingat Sholat v${BuildConfig.VERSION_NAME} • Dibangun dengan hisab matahari & dalil Al-Qur'an–Hadits sahih.\n" +
+            "Semoga bermanfaat — shalatlah tepat waktu berjamaah. 🤲",
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
