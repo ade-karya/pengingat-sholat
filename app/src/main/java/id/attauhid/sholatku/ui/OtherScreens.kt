@@ -1,5 +1,6 @@
 package id.attauhid.sholatku.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -31,6 +32,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -196,7 +198,7 @@ private fun categoryIcon(category: SunnahCategory): ImageVector = when (category
 
 @Composable
 fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
-    var expandedCategory by rememberSaveable { mutableStateOf("rawatib") }
+    var openPage by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedItem by rememberSaveable { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -257,6 +259,115 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         dayStart, store.timeZone, store.hijriCorrectionDays,
     )
 
+    val openCategory = openPage?.let { SunnahCategories.byId(it) }
+
+    when {
+        openCategory != null -> SunnahCategoryPage(
+            category = openCategory,
+            store = store,
+            onChanged = onChanged,
+            nextTimeFor = { nextTimeFor(it) },
+            expandedItem = expandedItem,
+            onToggleItem = { id -> expandedItem = if (expandedItem == id) null else id },
+            times = times,
+            lastThirdStart = lastThirdStart,
+            nightFajr = nightFajr,
+            nightMaghrib = nightMaghrib,
+            tahajjudOptions = tahajjudOptions,
+            hijriTonight = hijriTonight,
+            onBack = { openPage = null },
+        )
+        openPage == SUNNAH_CALENDAR_PAGE -> SunnahCalendarPage(
+            store = store,
+            dayStart = dayStart,
+            onChanged = onChanged,
+            onBack = { openPage = null },
+        )
+        else -> SunnahHub(
+            store = store,
+            activeNext = activeNext,
+            enabledCount = enabledCount,
+            now = now,
+            onOpenPage = { openPage = it },
+        )
+    }
+}
+
+/** Halaman kalender bukan kategori, jadi memakai kunci khusus pada state navigasi. */
+private const val SUNNAH_CALENDAR_PAGE = "__calendar"
+
+/**
+ * Judul halaman detail dengan tombol kembali. Sengaja tidak memanggil
+ * BackHandler sendiri: komponen ini dipakai di dalam item LazyColumn, dan item
+ * yang tergulir keluar komposisi akan melepas handler tersebut. Pemanggil
+ * memasang BackHandler di tingkat halaman.
+ */
+@Composable
+private fun DetailPageHeader(
+    eyebrow: String,
+    title: String,
+    backLabel: String,
+    subtitle: String? = null,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 4.dp,
+                tonalElevation = 0.dp,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = backLabel,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(10.dp).size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    eyebrow.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        if (subtitle != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SunnahHub(
+    store: SettingsStore,
+    activeNext: Reminder?,
+    enabledCount: Int,
+    now: Long,
+    onOpenPage: (String) -> Unit,
+) {
+    val nextCategory = activeNext?.let { reminder ->
+        SunnahCategories.all.firstOrNull { category ->
+            category.infoIds.any { reminder.id.startsWith("sunnah_${it}_") }
+        }
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
@@ -271,11 +382,22 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
             )
         }
 
+        item { SunnahSummaryCard(enabledCount) }
+
+        item {
+            NextSunnahHero(
+                activeNext = activeNext,
+                nextCategory = nextCategory,
+                now = now,
+                store = store,
+                enabledCount = enabledCount,
+                onOpenCategory = { onOpenPage(it) },
+            )
+        }
+
         item {
             // AreaListView template Fitness App: grid 2 kolom kartu putih
-            // radius 8dp berisi gambar besar di atas. Di sini gambarnya
-            // ikon kategori; ketuk kartu untuk membuka kategori itu di
-            // daftar bawah (expandedCategory), ketuk lagi untuk menutup.
+            // radius 8dp. Ketuk kartu untuk membuka halaman kategori.
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -286,51 +408,12 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         rowCategories.forEach { category ->
-                            val selected = expandedCategory == category.id
-                            Surface(
-                                onClick = {
-                                    expandedCategory = if (selected) "" else category.id
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                shadowElevation = 6.dp,
-                                tonalElevation = 0.dp,
-                                border = if (selected) {
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    null
-                                },
+                            SunnahCategoryGridCard(
+                                category = category,
+                                store = store,
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Column(
-                                    Modifier.padding(16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Icon(
-                                        categoryIcon(category),
-                                        contentDescription = category.title,
-                                        tint = if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(56.dp),
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        category.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-                                        color = if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        "${category.infoIds.size} shalat",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                                onClick = { onOpenPage(category.id) },
+                            )
                         }
                         if (rowCategories.size == 1) {
                             Spacer(Modifier.weight(1f))
@@ -341,137 +424,35 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
         }
 
         item {
-            // WorkoutView template Fitness App: kartu gradien biru tua
-            // (#2633C5 -> #6F56E8) sudut kanan-atas 68dp, label kecil,
-            // judul 20sp, lalu baris bawah berisi ikon timer + teks dan
-            // tombol panah lingkaran putih. Isinya sunnah berikutnya;
-            // panah membuka kategori sunnah itu di daftar bawah.
-            val nextCategory = activeNext?.let { reminder ->
-                SunnahCategories.all.firstOrNull { category ->
-                    category.infoIds.any { reminder.id.startsWith("sunnah_${it}_") }
-                }
-            }
-            val workoutShape = RoundedCornerShape(
-                topStart = 8.dp,
-                bottomStart = 8.dp,
-                bottomEnd = 8.dp,
-                topEnd = 68.dp,
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .shadow(8.dp, workoutShape, clip = false, spotColor = Color(0xFF2633C5).copy(alpha = 0.4f))
-                    .clip(workoutShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF2633C5), Color(0xFF6F56E8)),
-                            start = androidx.compose.ui.geometry.Offset.Zero,
-                            end = androidx.compose.ui.geometry.Offset.Infinite,
-                        )
-                    )
-                    .padding(16.dp),
+            ChunkyCard(
+                contentPadding = PaddingValues(16.dp),
+                onClick = { onOpenPage(SUNNAH_CALENDAR_PAGE) },
             ) {
-                Column {
-                    Text(
-                        if (activeNext != null) "Sunnah berikutnya" else "Pengingat sunnah",
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        activeNext?.title ?: "$enabledCount pengingat aktif",
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
-                        color = Color.White,
-                        minLines = 2,
-                    )
-                    Spacer(Modifier.height(32.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Schedule,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconMedallion(Icons.Filled.AutoAwesome, size = 46.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            if (activeNext != null) {
-                                val diffSec = ((activeNext.triggerMillis - now).coerceAtLeast(0) / 1000L).toInt()
-                                val h = diffSec / 3600
-                                val m = (diffSec % 3600) / 60
-                                val sec = diffSec % 60
-                                val countdown = if (h > 0) {
-                                    String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, sec)
-                                } else {
-                                    String.format(java.util.Locale.US, "%02d:%02d", m, sec)
-                                }
-                                "${Formatters.time(activeNext.triggerMillis, store.timeZone)} • dalam $countdown"
-                            } else {
-                                "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal"
-                            },
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = Color.White,
-                            modifier = Modifier.padding(end = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            "Kalender & amalan pendamping",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
                         )
-                        Spacer(Modifier.weight(1f))
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .shadow(8.dp, CircleShape, clip = false, spotColor = Color.Black.copy(alpha = 0.4f))
-                                .clip(CircleShape)
-                                .background(Color(0xFFFAFAFA))
-                                .clickable(enabled = nextCategory != null) {
-                                    expandedCategory = nextCategory?.id ?: expandedCategory
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = if (nextCategory != null) "Buka kategori ${nextCategory.title}" else "Tidak ada sunnah berikutnya",
-                                tint = Color(0xFF6F56E8),
-                                modifier = Modifier.size(44.dp),
-                            )
-                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Kalender puasa sunnah 30 hari dan pelacak tadarus tahunan.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Buka kalender & amalan",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
-        }
-
-        items(SunnahCategories.all, key = { it.id }) { category ->
-            SunnahCategoryCard(
-                category = category,
-                expanded = expandedCategory == category.id,
-                onToggle = {
-                    expandedCategory = if (expandedCategory == category.id) "" else category.id
-                },
-                store = store,
-                onChanged = onChanged,
-                nextTimeFor = { nextTimeFor(it) },
-                expandedItem = expandedItem,
-                onToggleItem = { id -> expandedItem = if (expandedItem == id) null else id },
-                times = times,
-                lastThirdStart = lastThirdStart,
-                nightFajr = nightFajr,
-                nightMaghrib = nightMaghrib,
-                tahajjudOptions = tahajjudOptions,
-                hijriTonight = hijriTonight,
-            )
-        }
-
-        item {
-            FastingCalendarCard(store = store, todayStart = dayStart, onChanged = onChanged)
-        }
-
-        item {
-            TadarusYearCard(store = store, todayStart = dayStart)
         }
 
         item {
@@ -481,6 +462,306 @@ fun SunnahScreen(store: SettingsStore, onChanged: () -> Unit) {
                     "dan bimbingan guru Anda."
             )
         }
+    }
+}
+
+@Composable
+private fun SunnahSummaryCard(enabledCount: Int) {
+    ChunkyCard(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(Icons.Filled.NotificationsActive, size = 46.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "$enabledCount dari ${SunnahInfo.allScheduled.size} pengingat aktif",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Sakelar tiap shalat ada di halaman kategorinya.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Tag(
+                "$enabledCount aktif",
+                container = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SunnahCategoryGridCard(
+    category: SunnahCategory,
+    store: SettingsStore,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
+    val activeCount = infos.count { it.scheduled && store.isSunnahEnabled(it.id) }
+    val scheduledCount = infos.count { it.scheduled }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 6.dp,
+        tonalElevation = 0.dp,
+        modifier = modifier,
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                categoryIcon(category),
+                contentDescription = category.title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                category.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (scheduledCount > 0) "$activeCount dari $scheduledCount aktif"
+                else "${infos.size} panduan",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (activeCount > 0) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextSunnahHero(
+    activeNext: Reminder?,
+    nextCategory: SunnahCategory?,
+    now: Long,
+    store: SettingsStore,
+    enabledCount: Int,
+    onOpenCategory: (String) -> Unit,
+) {
+    // WorkoutView template Fitness App: kartu gradien biru tua
+    // (#2633C5 -> #6F56E8) sudut kanan-atas 68dp, label kecil,
+    // judul 20sp, lalu baris bawah berisi ikon timer + teks dan
+    // tombol panah lingkaran putih. Isinya sunnah berikutnya;
+    // panah membuka halaman kategori sunnah itu.
+    val workoutShape = RoundedCornerShape(
+        topStart = 8.dp,
+        bottomStart = 8.dp,
+        bottomEnd = 8.dp,
+        topEnd = 68.dp,
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .shadow(8.dp, workoutShape, clip = false, spotColor = Color(0xFF2633C5).copy(alpha = 0.4f))
+            .clip(workoutShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF2633C5), Color(0xFF6F56E8)),
+                    start = androidx.compose.ui.geometry.Offset.Zero,
+                    end = androidx.compose.ui.geometry.Offset.Infinite,
+                )
+            )
+            .padding(16.dp),
+    ) {
+        Column {
+            Text(
+                if (activeNext != null) "Sunnah berikutnya" else "Pengingat sunnah",
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                activeNext?.title ?: "$enabledCount pengingat aktif",
+                fontWeight = FontWeight.Normal,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                color = Color.White,
+                minLines = 2,
+            )
+            Spacer(Modifier.height(32.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (activeNext != null) {
+                        val diffSec = ((activeNext.triggerMillis - now).coerceAtLeast(0) / 1000L).toInt()
+                        val h = diffSec / 3600
+                        val m = (diffSec % 3600) / 60
+                        val sec = diffSec % 60
+                        val countdown = if (h > 0) {
+                            String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, sec)
+                        } else {
+                            String.format(java.util.Locale.US, "%02d:%02d", m, sec)
+                        }
+                        "${Formatters.time(activeNext.triggerMillis, store.timeZone)} • dalam $countdown"
+                    } else {
+                        "dari ${SunnahInfo.allScheduled.size} shalat sunnah terjadwal"
+                    },
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = Color.White,
+                    modifier = Modifier.padding(end = 4.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .shadow(8.dp, CircleShape, clip = false, spotColor = Color.Black.copy(alpha = 0.4f))
+                        .clip(CircleShape)
+                        .background(Color(0xFFFAFAFA))
+                        .clickable(enabled = nextCategory != null) {
+                            nextCategory?.let { onOpenCategory(it.id) }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = if (nextCategory != null) "Buka kategori ${nextCategory.title}" else "Tidak ada sunnah berikutnya",
+                        tint = Color(0xFF6F56E8),
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SunnahCategoryPage(
+    category: SunnahCategory,
+    store: SettingsStore,
+    onChanged: () -> Unit,
+    nextTimeFor: (String) -> String?,
+    expandedItem: String?,
+    onToggleItem: (String) -> Unit,
+    times: PrayerTimes,
+    lastThirdStart: Long,
+    nightFajr: Long,
+    nightMaghrib: Long,
+    tahajjudOptions: List<Pair<Int, Long>>,
+    hijriTonight: HijriDate,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
+    val activeCount = infos.count { it.scheduled && store.isSunnahEnabled(it.id) }
+    val scheduledCount = infos.count { it.scheduled }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            DetailPageHeader(
+                eyebrow = "Kategori sunnah",
+                title = category.title,
+                backLabel = "Kembali ke semua sunnah",
+                subtitle = category.subtitle,
+                onBack = onBack,
+            )
+        }
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Tag(
+                    "$activeCount aktif",
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                if (scheduledCount > 0) {
+                    Tag(
+                        "$scheduledCount terjadwal",
+                        container = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item { PracticeSection(category.practices) }
+        item {
+            SectionTitle(
+                "Pengingat & detail",
+                subtitle = "Sakelar mengatur alarm. Ketuk kartu untuk waktu, dalil, dan opsi tambahan.",
+            )
+        }
+        items(infos, key = { it.id }) { info ->
+            SunnahItem(
+                info = info,
+                enabled = runCatching { store.isSunnahEnabled(info.id) }.getOrDefault(false),
+                onEnabledChange = { value ->
+                    store.setSunnahEnabled(info.id, value)
+                    onChanged()
+                },
+                expanded = expandedItem == info.id,
+                onToggle = { onToggleItem(info.id) },
+                nextTime = nextTimeFor(info.id),
+                store = store,
+                onChanged = onChanged,
+                times = times,
+                lastThirdStart = lastThirdStart,
+                nightFajr = nightFajr,
+                nightMaghrib = nightMaghrib,
+                tahajjudOptions = tahajjudOptions,
+                hijriTonight = hijriTonight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SunnahCalendarPage(
+    store: SettingsStore,
+    dayStart: Long,
+    onChanged: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            DetailPageHeader(
+                eyebrow = "Rawatib & Sunnah",
+                title = "Kalender & amalan",
+                backLabel = "Kembali ke shalat sunnah",
+                subtitle = "Kalender puasa sunnah 30 hari ke depan dan pelacak tadarus tahunan.",
+                onBack = onBack,
+            )
+        }
+        item { FastingCalendarCard(store = store, todayStart = dayStart, onChanged = onChanged) }
+        item { TadarusYearCard(store = store, todayStart = dayStart) }
     }
 }
 
@@ -640,124 +921,6 @@ private fun FastingCalendarCard(store: SettingsStore, todayStart: Long, onChange
         }
         Spacer(Modifier.height(6.dp))
         InfoNote("Puasa Arafah bagi yang tidak berhaji. Awal Ramadhan & Syawal mengikuti sidang isbat setempat; tanggal di sini memakai kalender tabular plus koreksi Hijriah Anda.")
-    }
-}
-
-@Composable
-private fun SunnahCategoryCard(
-    category: SunnahCategory,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    store: SettingsStore,
-    onChanged: () -> Unit,
-    nextTimeFor: (String) -> String?,
-    expandedItem: String?,
-    onToggleItem: (String) -> Unit,
-    times: PrayerTimes,
-    lastThirdStart: Long,
-    nightFajr: Long,
-    nightMaghrib: Long,
-    tahajjudOptions: List<Pair<Int, Long>>,
-    hijriTonight: HijriDate,
-) {
-    val infos = category.infoIds.mapNotNull { SunnahInfo.byId(it) }
-    val activeCount = infos.count { it.scheduled && store.isSunnahEnabled(it.id) }
-    val scheduledCount = infos.count { it.scheduled }
-    ChunkyCard(
-        contentPadding = PaddingValues(0.dp),
-        borderColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else MaterialTheme.colorScheme.outlineVariant,
-        shadowColor = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        else MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.animateContentSize(),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconMedallion(
-                categoryIcon(category),
-                container = if (expanded) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant,
-                tint = if (expanded) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                size = 46.dp,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    category.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    category.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) 3 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (scheduledCount > 0) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        "$activeCount dari $scheduledCount pengingat aktif",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            ExpandChevron(expanded = expanded)
-        }
-
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
-                PracticeSection(category.practices)
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Pengingat & detail",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.height(4.dp))
-                infos.forEach { info ->
-                    SunnahItem(
-                        info = info,
-                        enabled = runCatching { store.isSunnahEnabled(info.id) }.getOrDefault(false),
-                        onEnabledChange = { value ->
-                            store.setSunnahEnabled(info.id, value)
-                            onChanged()
-                        },
-                        expanded = expandedItem == info.id,
-                        onToggle = { onToggleItem(info.id) },
-                        nextTime = nextTimeFor(info.id),
-                        store = store,
-                        onChanged = onChanged,
-                        times = times,
-                        lastThirdStart = lastThirdStart,
-                        nightFajr = nightFajr,
-                        nightMaghrib = nightMaghrib,
-                        tahajjudOptions = tahajjudOptions,
-                        hijriTonight = hijriTonight,
-                    )
-                    if (info != infos.last()) {
-                        Spacer(Modifier.height(7.dp))
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1195,53 +1358,24 @@ private fun DalilGroupHeader(group: String, count: Int) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3AdaptiveApi::class)
+/** Kontrol pencarian + filter dipakai hub dan halaman detail kelompok. */
 @Composable
-fun DalilScreen(windowAdaptiveInfo: WindowAdaptiveInfo) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("Semua") }
-    var expandedTitle by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedTitle by rememberSaveable { mutableStateOf<String?>(null) }
-
-    // Disusun per shalat mengikuti perjalanan sehari (Subuh → … → Malam),
-    // dengan filter kategori dan pencarian yang tetap bekerja di dalamnya.
-    val grouped: List<Pair<String, List<Dalil>>> = DalilData.grouped().map { (group, items) ->
-        group to items.filter { d ->
-            (filter == "Semua" || d.category == filter) &&
-                (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
-                    d.source.contains(query, true) || d.explanation.contains(query, true) ||
-                    d.prayerGroup.contains(query, true))
-        }
-    }.filter { it.second.isNotEmpty() }
-    val shownCount = grouped.sumOf { it.second.size }
-
-    // Pola list–detail ala template nowinandroid: di layar Medium/Expanded
-    // daftar dan detail berdampingan; di ponsel tetap satu kolom dapat diperluas.
-    val twoPane = windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
-    val selectedDalil = grouped.flatMap { it.second }.firstOrNull { it.title == selectedTitle }
-        ?: grouped.firstOrNull()?.second?.firstOrNull()
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp),
-    ) {
-        ScreenHeader(
-            eyebrow = "Al-Qur'an & Hadits",
-            title = "Dalil & Sumber",
-            subtitle = "Disusun per shalat mengikuti perjalanan sehari — dasar waktu, bacaan, dan sunnah tiap waktu. " +
-                "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
-                "Syarh Muslim untuk Muslim).",
-        )
-        Spacer(Modifier.height(12.dp))
+private fun DalilSearchControls(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: String,
+    onFilterChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = onQueryChange,
             label = { Text("Cari judul, lafal, atau sumber…") },
             leadingIcon = { Icon(Icons.Filled.Search, "Cari") },
             trailingIcon = {
                 if (query.isNotBlank()) {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Filled.Close, "Hapus pencarian")
                     }
                 }
@@ -1261,7 +1395,7 @@ fun DalilScreen(windowAdaptiveInfo: WindowAdaptiveInfo) {
             listOf("Semua", "Wajib", "Sunnah").forEach { item ->
                 FilterChip(
                     selected = filter == item,
-                    onClick = { filter = item },
+                    onClick = { onFilterChange(item) },
                     label = {
                         Text(
                             item,
@@ -1285,9 +1419,118 @@ fun DalilScreen(windowAdaptiveInfo: WindowAdaptiveInfo) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DalilEmptyState(modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(bottom = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Filled.SearchOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Tidak ditemukan", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Coba kata kunci lain, misalnya “rawatib”, “dhuha”, atau “waktu”.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun DalilGroupCard(
+    group: String,
+    matchedCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+) {
+    ChunkyCard(contentPadding = PaddingValues(16.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconMedallion(
+                dalilGroupIcon(group),
+                container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 46.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    group,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    dalilGroupSubtitle(group),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    if (matchedCount == totalCount) "$totalCount dalil"
+                    else "$matchedCount dari $totalCount dalil cocok",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Buka kelompok $group",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DalilHubPage(
+    grouped: List<Pair<String, List<Dalil>>>,
+    totalByGroup: Map<String, Int>,
+    shownCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: String,
+    onFilterChange: (String) -> Unit,
+    onOpenGroup: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 20.dp, end = 20.dp, top = 18.dp),
+    ) {
+        ScreenHeader(
+            eyebrow = "Al-Qur'an & Hadits",
+            title = "Dalil & Sumber",
+            subtitle = "Disusun per shalat mengikuti perjalanan sehari — dasar waktu, bacaan, dan sunnah tiap waktu. " +
+                "Nomor hadits mengikuti penomoran yang umum dipakai (Fathul Bari untuk Bukhari, " +
+                "Syarh Muslim untuk Muslim).",
+        )
+        Spacer(Modifier.height(12.dp))
+        DalilSearchControls(
+            query = query,
+            onQueryChange = onQueryChange,
+            filter = filter,
+            onFilterChange = onFilterChange,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
-            "$shownCount dalil ditampilkan" +
+            "$shownCount dalil di ${grouped.size} kelompok" +
                 if (query.isNotBlank()) " untuk “$query”" else "",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1295,44 +1538,155 @@ fun DalilScreen(windowAdaptiveInfo: WindowAdaptiveInfo) {
         Spacer(Modifier.height(12.dp))
 
         if (grouped.isEmpty()) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(bottom = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+            DalilEmptyState(Modifier.weight(1f))
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    Icons.Filled.SearchOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(44.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Tidak ditemukan", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Coba kata kunci lain, misalnya “rawatib”, “dhuha”, atau “waktu”.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                items(grouped, key = { it.first }) { (group, groupItems) ->
+                    DalilGroupCard(
+                        group = group,
+                        matchedCount = groupItems.size,
+                        totalCount = totalByGroup[group] ?: groupItems.size,
+                        onClick = { onOpenGroup(group) },
+                    )
+                }
+                item { DalilNote() }
             }
-        } else if (twoPane) {
-            DalilTwoPane(
-                grouped = grouped,
+        }
+    }
+}
+
+@Composable
+private fun DalilGroupPage(
+    group: String,
+    items: List<Dalil>,
+    totalCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: String,
+    onFilterChange: (String) -> Unit,
+    twoPane: Boolean,
+    expandedTitle: String?,
+    onToggle: (String) -> Unit,
+    selectedTitle: String?,
+    onSelect: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val selectedDalil = items.firstOrNull { it.title == selectedTitle } ?: items.firstOrNull()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+    ) {
+        DetailPageHeader(
+            eyebrow = "Dalil per kelompok",
+            title = group,
+            backLabel = "Kembali ke semua dalil",
+            subtitle = dalilGroupSubtitle(group),
+            onBack = onBack,
+        )
+        Spacer(Modifier.height(10.dp))
+        DalilSearchControls(
+            query = query,
+            onQueryChange = onQueryChange,
+            filter = filter,
+            onFilterChange = onFilterChange,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (items.isEmpty()) {
+                "Tidak ada dalil yang cocok di kelompok ini"
+            } else {
+                "${items.size} dari $totalCount dalil ditampilkan" +
+                    if (query.isNotBlank()) " untuk “$query”" else ""
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+
+        when {
+            items.isEmpty() -> DalilEmptyState(Modifier.weight(1f))
+            twoPane -> DalilTwoPane(
+                grouped = listOf(group to items),
                 selectedDalil = selectedDalil,
-                onSelect = { selectedTitle = it },
+                onSelect = onSelect,
+                showGroupHeaders = false,
                 modifier = Modifier.weight(1f),
             )
-        } else {
-            DalilCompactList(
-                grouped = grouped,
+            else -> DalilCompactList(
+                grouped = listOf(group to items),
                 expandedTitle = expandedTitle,
-                onToggle = { expandedTitle = if (expandedTitle == it) null else it },
+                onToggle = onToggle,
+                showGroupHeaders = false,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+fun DalilScreen(windowAdaptiveInfo: WindowAdaptiveInfo) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("Semua") }
+    var expandedTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Disusun per shalat mengikuti perjalanan sehari (Subuh → … → Malam),
+    // dengan filter kategori dan pencarian yang tetap bekerja di dalamnya.
+    val allGrouped = remember { DalilData.grouped() }
+    val grouped: List<Pair<String, List<Dalil>>> = allGrouped.map { (group, items) ->
+        group to items.filter { d ->
+            (filter == "Semua" || d.category == filter) &&
+                (query.isBlank() || d.title.contains(query, true) || d.translation.contains(query, true) ||
+                    d.source.contains(query, true) || d.explanation.contains(query, true) ||
+                    d.prayerGroup.contains(query, true))
+        }
+    }.filter { it.second.isNotEmpty() }
+    val totalByGroup = remember(allGrouped) { allGrouped.associate { it.first to it.second.size } }
+    val shownCount = grouped.sumOf { it.second.size }
+
+    // Pola list–detail ala template nowinandroid: di layar Medium/Expanded
+    // daftar dan detail berdampingan di dalam halaman kelompok; di ponsel
+    // tetap satu kolom dapat diperluas.
+    val twoPane = windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
+    val groupPage = openGroup
+
+    if (groupPage != null) {
+        val groupItems = grouped.firstOrNull { it.first == groupPage }?.second
+        DalilGroupPage(
+            group = groupPage,
+            items = groupItems ?: emptyList(),
+            totalCount = totalByGroup[groupPage] ?: groupItems?.size ?: 0,
+            query = query,
+            onQueryChange = { query = it },
+            filter = filter,
+            onFilterChange = { filter = it },
+            twoPane = twoPane,
+            expandedTitle = expandedTitle,
+            onToggle = { expandedTitle = if (expandedTitle == it) null else it },
+            selectedTitle = selectedTitle,
+            onSelect = { selectedTitle = it },
+            onBack = { openGroup = null },
+        )
+    } else {
+        DalilHubPage(
+            grouped = grouped,
+            totalByGroup = totalByGroup,
+            shownCount = shownCount,
+            query = query,
+            onQueryChange = { query = it },
+            filter = filter,
+            onFilterChange = { filter = it },
+            onOpenGroup = { openGroup = it },
+        )
     }
 }
 
@@ -1433,6 +1787,7 @@ private fun DalilCompactList(
     grouped: List<Pair<String, List<Dalil>>>,
     expandedTitle: String?,
     onToggle: (String) -> Unit,
+    showGroupHeaders: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -1441,8 +1796,10 @@ private fun DalilCompactList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         grouped.forEach { (group, groupItems) ->
-            stickyHeader(key = "dalil-header-$group") {
-                DalilGroupHeader(group = group, count = groupItems.size)
+            if (showGroupHeaders) {
+                stickyHeader(key = "dalil-header-$group") {
+                    DalilGroupHeader(group = group, count = groupItems.size)
+                }
             }
             items(groupItems, key = { it.title }) { d ->
                 val expanded = expandedTitle == d.title
@@ -1484,6 +1841,7 @@ private fun DalilTwoPane(
     grouped: List<Pair<String, List<Dalil>>>,
     selectedDalil: Dalil?,
     onSelect: (String) -> Unit,
+    showGroupHeaders: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.fillMaxWidth()) {
@@ -1495,8 +1853,10 @@ private fun DalilTwoPane(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             grouped.forEach { (group, groupItems) ->
-                stickyHeader(key = "dalil-header-$group") {
-                    DalilGroupHeader(group = group, count = groupItems.size)
+                if (showGroupHeaders) {
+                    stickyHeader(key = "dalil-header-$group") {
+                        DalilGroupHeader(group = group, count = groupItems.size)
+                    }
                 }
                 items(groupItems, key = { it.title }) { d ->
                     val selected = d.title == selectedDalil?.title
