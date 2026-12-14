@@ -94,6 +94,10 @@ object OsmAuth {
     suspend fun handleRedirect(context: Context, data: Uri): Result<String?> =
         withContext(Dispatchers.IO) {
             runCatching {
+                data.getQueryParameter("error")?.let { err ->
+                    val desc = data.getQueryParameter("error_description").orEmpty()
+                    error("OSM menolak otorisasi: $err" + if (desc.isNotBlank()) " — $desc" else "")
+                }
                 val code = data.getQueryParameter("code")
                     ?: error("Kode otorisasi tidak ditemukan")
                 val state = data.getQueryParameter("state")
@@ -265,11 +269,28 @@ object OsmAuth {
                 connection.outputStream.use { it.write(bodyXml.toByteArray(Charsets.UTF_8)) }
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("OSM API HTTP $code")
+            if (code !in 200..299) throw httpError(connection, code)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Pesan error OAuth dari body JSON server (error + error_description), bila ada. */
+    internal fun oauthErrorMessage(body: String): String {
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return body.take(300)
+        val error = json.optString("error")
+        val description = json.optString("error_description")
+        return listOf(error, description).filter { it.isNotBlank() }
+            .joinToString(": ").ifBlank { body.take(300) }
+    }
+
+    private fun httpError(connection: HttpURLConnection, code: Int): IOException {
+        val body = runCatching {
+            (connection.errorStream ?: connection.inputStream)
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("")
+        return IOException("HTTP $code: ${oauthErrorMessage(body)}")
     }
 
     private fun postForm(url: String, body: String): String {
@@ -285,7 +306,7 @@ object OsmAuth {
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("OSM OAuth HTTP $code")
+            if (code !in 200..299) throw httpError(connection, code)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
