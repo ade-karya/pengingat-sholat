@@ -26,4 +26,20 @@ class OsmAuthTest {
         assertNull(OsmAuth.parseXmlId("<osm></osm>", "node"))
         assertNull(OsmAuth.parseXmlId("<html>502</html>", "changeset"))
     }
+
+    @Test
+    fun pesan_error_oauth_dari_server() {
+        assertEquals(
+            "invalid_client: Client authentication failed",
+            OsmAuth.oauthErrorMessage(
+                """{"error":"invalid_client","error_description":"Client authentication failed"}""",
+            ),
+        )
+        assertEquals(
+            "invalid_grant",
+            OsmAuth.oauthErrorMessage("""{"error":"invalid_grant"}"""),
+        )
+        // Bukan JSON: potong apa adanya untuk ditampilkan.
+        assertEquals("bukan json", OsmAuth.oauthErrorMessage("bukan json"))
+    }
 }
