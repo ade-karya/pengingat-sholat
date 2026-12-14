@@ -35,7 +35,7 @@ object OsmAuth {
      * Client ID aplikasi OAuth OSM (public client). Kosong = login belum
      * dikonfigurasi; dialog kontribusi menyembunyikan tombol masuk.
      */
-    const val CLIENT_ID = ""
+    const val CLIENT_ID = "0KOhT8P-WBVP_IrfPqJ_rZsW1YUIIig8G2XyZKi_6OY"
 
     const val REDIRECT_URI = "sholatku://osm-auth"
     private const val AUTHORIZE_URL = "https://www.openstreetmap.org/oauth2/authorize"
