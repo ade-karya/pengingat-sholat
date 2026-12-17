@@ -386,7 +386,7 @@ API key tidak di-commit — isi `googleMapsApiKey=...` di `local.properties` (at
 
 ## Riwayat rilis
 
-- **v1.4.5** — pencarian masjid beralih dari OpenStreetMap (Overpass/Photon) ke **Google Maps
+- **v1.4.4** — pencarian masjid beralih dari OpenStreetMap (Overpass/Photon) ke **Google Maps
   Places API (New) — Nearby Search** dengan kuota gratis 5.000 panggilan Nearby Search Pro/bulan
   per project. Aplikasi memakai field mask SKU Pro saja (`id`, `displayName`, `location`,
   `types`), satu request per pemeriksaan, cache 30 hari (termasuk hasil kosong), dan batas lokal

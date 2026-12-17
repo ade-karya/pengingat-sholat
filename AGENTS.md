@@ -10,7 +10,7 @@
 
 - Aplikasi Android **Pengingat Sholat** (`id.attauhid.sholatku`), Kotlin + Jetpack Compose (Material 3), minSdk 26, target/compileSdk 35, JDK 17.
 - Mengingatkan shalat wajib 5 waktu + sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih, dll.) dengan **hisab offline** (algoritma posisi matahari Meeus), dalil Al-Qur'an/hadits bersumber, kompas kiblat, widget, dan progres harian (XP/permata/streak — ditegaskan sebagai penanda aplikasi, **bukan pahala**).
-- Versi terkini: **1.4.5** (`versionCode` 25 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis. Catatan: garis rilis publik sengaja tetap **1.4.\*** meskipun kode memuat fitur 2.x; jangan “membetulkan” nomor versi tanpa instruksi pemilik proyek karena itu menentukan rilis mana yang dianggap lebih baru oleh `Updater`.
+- Versi terkini: **1.4.4** (`versionCode` 14 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis. Catatan: garis rilis publik sengaja tetap **1.4.\*** meskipun kode memuat fitur 2.x; jangan “membetulkan” nomor versi tanpa instruksi pemilik proyek karena itu menentukan rilis mana yang dianggap lebih baru oleh `Updater`.
 - Bahasa dokumentasi & UI: Indonesia. Teks dalil wajib bersumber (kitab + nomor hadits); terjemahan mengikuti Kemenag RI.
 
 ## Build & test
@@ -102,4 +102,4 @@ Perbarui `AGENTS.md` (commit bersama perubahan terkait) setiap kali:
 3. Ditemukan jebakan baru (API eksperimental, alias Gradle terlarang, perilaku Paparazzi/lint, dsb.).
 4. Konvensi UI/domain berubah.
 
-Terakhir diperbarui: 2026-12-17 (rilis v1.4.5: pencarian masjid pindah dari OpenStreetMap ke Google Maps Places API New dengan batas gratis 5.000 panggilan Nearby Search Pro/bulan + pagar lokal 200 panggilan/perangkat/bulan; header `X-Android-Package`/`X-Android-Cert` wajib untuk API key ber-restriksi Android; login/kontribusi OSM dihapus, dialog masjid belum terpetakan hanya membuka Google Maps; API key lewat local.properties/env).
+Terakhir diperbarui: 2026-12-17 (rilis v1.4.4: pencarian masjid pindah dari OpenStreetMap ke Google Maps Places API New dengan batas gratis 5.000 panggilan Nearby Search Pro/bulan + pagar lokal 200 panggilan/perangkat/bulan; header `X-Android-Package`/`X-Android-Cert` wajib untuk API key ber-restriksi Android; login/kontribusi OSM dihapus, dialog masjid belum terpetakan hanya membuka Google Maps; API key lewat local.properties/env).
