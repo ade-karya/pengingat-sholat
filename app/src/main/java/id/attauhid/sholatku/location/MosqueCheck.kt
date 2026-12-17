@@ -45,7 +45,7 @@ data class MosqueCheckResult(
      * Titik GPS pemeriksaan ini, diisi bila masjid terdekat belum dapat
      * dipakai untuk pencatatan (tidak ada yang terpetakan / layanan peta
      * tidak terjangkau / masjid terdekat masih jauh) agar Beranda dapat
-     * menawarkan kontribusi titik itu ke OpenStreetMap.
+     * menawarkan untuk menambahkan titik itu di Google Maps.
      */
     val searchLatitude: Double? = null,
     val searchLongitude: Double? = null,
@@ -209,16 +209,29 @@ object MosqueCheck {
             is MosqueSearchResult.NoneNearby -> return MosqueCheckResult(
                 searchLatitude = location.latitude,
                 searchLongitude = location.longitude,
-                message = "${kind.label}: tidak ada masjid terpetakan di OpenStreetMap dalam radius " +
-                    "${MosqueFinder.SEARCH_RADIUS_METERS / 1_000} km dari lokasi Anda. Data OSM " +
-                    "bisa belum lengkap; catat shalat secara manual bila sudah menunaikannya.",
+                message = "${kind.label}: tidak ada masjid terpetakan di Google Maps dalam radius " +
+                    "${MosqueFinder.SEARCH_RADIUS_METERS / 1_000} km dari lokasi Anda. Data " +
+                    "Google Maps bisa belum lengkap; catat shalat secara manual bila sudah " +
+                    "menunaikannya.",
             )
-            MosqueSearchResult.Unavailable -> return MosqueCheckResult(
-                searchLatitude = location.latitude,
-                searchLongitude = location.longitude,
-                message = "${kind.label}: layanan peta (OpenStreetMap) tidak dapat dihubungi. Periksa " +
-                    "koneksi internet lalu coba lagi; shalat tetap dapat dicatat manual.",
-            )
+            is MosqueSearchResult.Unavailable -> {
+                val message = when (search.reason) {
+                    MosqueUnavailableReason.NOT_CONFIGURED ->
+                        "${kind.label}: layanan peta (Google Maps) belum dikonfigurasi di " +
+                            "aplikasi ini. Catat shalat secara manual bila sudah menunaikannya."
+                    MosqueUnavailableReason.QUOTA_EXCEEDED ->
+                        "${kind.label}: batas pemakaian gratis Google Maps bulan ini sudah " +
+                            "tercapai. Coba lagi bulan depan atau catat shalat secara manual."
+                    MosqueUnavailableReason.NETWORK ->
+                        "${kind.label}: layanan peta (Google Maps) tidak dapat dihubungi. Periksa " +
+                            "koneksi internet lalu coba lagi; shalat tetap dapat dicatat manual."
+                }
+                return MosqueCheckResult(
+                    searchLatitude = location.latitude,
+                    searchLongitude = location.longitude,
+                    message = message,
+                )
+            }
         }
 
         val label = kind.label

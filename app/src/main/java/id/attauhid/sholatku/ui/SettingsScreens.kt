@@ -114,6 +114,7 @@ import id.attauhid.sholatku.data.Qibla
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.LocationAutoRefresh
+import id.attauhid.sholatku.location.MosqueFinder
 import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.update.AvailableUpdate
 import id.attauhid.sholatku.update.UpdateCheck
@@ -644,14 +645,15 @@ private fun MosqueSettingsCard(
         }
         GpsMessageNote(gpsMessage)
         InfoNote(
-            "Bila berada dalam ±250 m dari masjid (data OpenStreetMap), shalat tercatat otomatis " +
+            "Bila berada dalam ±250 m dari masjid (data Google Maps), shalat tercatat otomatis " +
                 "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
-                "bonus +20 XP. Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan (atau saat " +
-                "menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan berkelanjutan. " +
-                "Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan. " +
-                "Bila masjid di lokasi Anda belum terpetakan, tombol cek masjid di Beranda " +
-                "menawarkan untuk mengirim catatan ke OpenStreetMap, membuka editor OSM, atau " +
-                "menambahkannya di Google Maps."
+                "bonus +20 XP. Koordinat hanya dikirim ke Google Maps (Places API) saat pemeriksaan " +
+                "(atau saat menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan " +
+                "berkelanjutan. Pencarian memakai kuota gratis Google Maps yang dibatasi per " +
+                "perangkat, jadi pemakaian normal tetap gratis. Bila data masjid tidak ditemukan / " +
+                "internet mati, cek manual tetap berjalan. Bila masjid di lokasi Anda belum " +
+                "terpetakan, tombol cek masjid di Beranda menawarkan untuk membuka Google Maps guna " +
+                "menambahkan tempat di titik Anda. Data masjid: Google Maps (${MosqueFinder.ATTRIBUTION})."
         )
     }
 }
@@ -884,8 +886,8 @@ private fun CreditsSettingsCard() {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "Data masjid: kontributor OpenStreetMap (ODbL). Nama masjid hanya diambil saat " +
-                "pemeriksaan masjid dan tidak disimpan di server mana pun.",
+            "Data masjid: Google Maps (${MosqueFinder.ATTRIBUTION}). Nama masjid hanya diambil " +
+                "saat pemeriksaan masjid dan tidak disimpan di server mana pun.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

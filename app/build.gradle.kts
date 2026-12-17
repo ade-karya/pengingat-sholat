@@ -19,6 +19,23 @@ val releaseStoreFile = keystoreProperties.getProperty("storeFile")
     ?.let { rootProject.file(it) }
     ?.takeIf { it.exists() }
 
+// API key Google Maps (Places API New) untuk deteksi masjid.
+// Tidak pernah di-commit: isi lewat local.properties (googleMapsApiKey=...),
+// env GOOGLE_MAPS_API_KEY, atau -PgoogleMapsApiKey=... saat build.
+// Kosong = fitur deteksi masjid melaporkan layanan belum dikonfigurasi.
+val localProperties = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+}
+val googleMapsApiKey = listOfNotNull(
+    providers.gradleProperty("googleMapsApiKey").orNull,
+    System.getenv("GOOGLE_MAPS_API_KEY"),
+    localProperties.getProperty("googleMapsApiKey"),
+).map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+fun String.asBuildConfigString(): String =
+    replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+
 android {
     namespace = "id.attauhid.sholatku"
     compileSdk = 35
@@ -32,6 +49,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+
+        buildConfigField(
+            "String",
+            "GOOGLE_MAPS_API_KEY",
+            "\"${googleMapsApiKey.asBuildConfigString()}\"",
+        )
     }
 
     signingConfigs {
@@ -84,8 +107,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
-    // Token OAuth OpenStreetMap tersimpan terenkripsi (Android Keystore).
-    implementation(libs.androidx.security.crypto)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.paparazzi)

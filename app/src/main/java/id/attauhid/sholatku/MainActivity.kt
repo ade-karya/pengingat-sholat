@@ -1,11 +1,9 @@
 package id.attauhid.sholatku
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -70,7 +68,6 @@ import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.location.LocationAutoRefresh
 import id.attauhid.sholatku.location.MosqueCheck
-import id.attauhid.sholatku.location.OsmAuth
 import id.attauhid.sholatku.ui.DalilScreen
 import id.attauhid.sholatku.ui.HomeScreen
 import id.attauhid.sholatku.ui.PengingatSholatTheme
@@ -90,45 +87,10 @@ class MainActivity : ComponentActivity() {
         store = SettingsStore(this)
         progress = ProgressStore(this)
         AlarmScheduler.ensureChannel(this)
-        handleOsmRedirect(intent)
         setContent {
             PengingatSholatTheme {
                 AppRoot(store, progress)
             }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleOsmRedirect(intent)
-    }
-
-    /** Balik dari login OAuth OpenStreetMap di browser: tukar code -> token. */
-    private fun handleOsmRedirect(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme != "sholatku" || data.host != "osm-auth") return
-        lifecycleScope.launch {
-            OsmAuth.handleRedirect(this@MainActivity, data).fold(
-                onSuccess = { name ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        if (name != null) {
-                            "Berhasil masuk OpenStreetMap sebagai $name"
-                        } else {
-                            "Berhasil masuk OpenStreetMap"
-                        },
-                        Toast.LENGTH_LONG,
-                    ).show()
-                },
-                onFailure = { e ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Gagal masuk OpenStreetMap: ${e.message ?: "kesalahan tidak diketahui"}",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                },
-            )
         }
     }
 

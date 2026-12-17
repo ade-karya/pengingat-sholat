@@ -2,7 +2,7 @@
 
 Aplikasi Android (Kotlin + Jetpack Compose) yang mengingatkan — bekerja **offline untuk hisab
 dan pengingat**; internet hanya dipakai untuk membaca nama wilayah dari GPS, mencari masjid
-terdekat (OpenStreetMap, hanya bila deteksi masjid diaktifkan/ditekan), dan memeriksa pembaruan
+terdekat (Google Maps Places API, hanya bila deteksi masjid diaktifkan/ditekan), dan memeriksa pembaruan
 aplikasi di Pengaturan (hanya saat tombol ditekan) — yang mengingatkan:
 
 - **Shalat wajib 5 waktu** — Subuh, Dzuhur/Jumat, Ashar, Maghrib, Isya
@@ -87,7 +87,7 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   “selalu” diberikan, lokasi dibaca satu kali per pemeriksaan pada rentang **adzan → Ba'diyah selesai**
   (Subuh ±20 mnt, Dzuhur ±35 mnt, Jumat ±30 mnt, Ashar ±25 mnt, Maghrib ±20 mnt, Isya ±30 mnt;
   pemeriksaan saat adzan, +10 menit, dan 3 menit sebelum rentang berakhir). Berada dalam ±250 m dari
-  masjid (data OpenStreetMap) mencatatkan nama masjidnya pada baris shalat itu. Tombol
+  masjid (data Google Maps) mencatatkan nama masjidnya pada baris shalat itu. Tombol
   “Saya di masjid sekarang” di Beranda memakai izin “saat aplikasi dibuka” dan memeriksa shalat
   terakhir yang waktunya sudah masuk
 - **Layar Sunnah per kategori**: Rawatib harian, Shalat malam, Dhuha & pagi, Saat dibutuhkan —
@@ -122,7 +122,7 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
    pada jam shalat”** di Pengaturan; dipakai satu kali per pemeriksaan pada rentang adzan→Ba'diyah.
    Matikan sakelar kapan pun untuk mencabutnya.
 5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
-   OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
+   Google Maps (Places API) saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
 6. Agar tidak terlambat pada sebagian ponsel: matikan pembatasan baterai untuk aplikasi ini
    dan pastikan mode Jangan Ganggu tidak memblokirnya.
 
@@ -145,6 +145,15 @@ export ANDROID_HOME=$HOME/Android/Sdk
 
 Di Android Studio: *Open* folder ini → *Run* pada perangkat/emulator.
 
+Pencarian masjid memakai Google Maps Places API (New) **Nearby Search Pro** yang punya kuota
+gratis 5.000 panggilan/bulan per project Google Cloud; aplikasi memakai field mask SKU Pro saja,
+cache 30 hari, satu request per pemeriksaan, dan membatasi 200 panggilan per perangkat per bulan.
+API key tidak di-commit — isi `googleMapsApiKey=...` di `local.properties` (atau env
+`GOOGLE_MAPS_API_KEY`, atau `-PgoogleMapsApiKey=...`) dan batasi key di Google Cloud ke package
+Android + SHA-1 rilis serta API `Places API (New)`. Permintaan REST dari Android menyertakan
+header `X-Android-Package` dan `X-Android-Cert`; tanpa key, deteksi masjid melaporkan layanan
+belum dikonfigurasi.
+
 ## Struktur
 
 ```
@@ -160,7 +169,7 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
 │   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid
-├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck
+├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (Google Places API), MapLinks, MosqueCheck
 ├── update/                  # Version + Updater (GitHub Releases, verifikasi tanda tangan, pasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver
 ├── widget/                  # widget layar utama
@@ -181,7 +190,21 @@ Font Nunito memakai SIL Open Font License 1.1 (`licenses/OFL-Nunito.txt`).
 
 ## Riwayat rilis
 
-- **v1.4.4** — pembaruan v1.4.3: login OpenStreetMap via OAuth resmi di browser (password tidak pernah masuk aplikasi; token sesi tersimpan terenkripsi di perangkat) dengan Client ID terpasang, sehingga titik masjid yang belum terpetakan dapat dibuat langsung atas nama akun Anda lewat API OSM (selain catatan OSM tanpa akun, editor OSM, dan Google Maps). Selebihnya sama dengan v1.4.3 di atasnya.
+- **v1.4.4** — pencarian masjid beralih dari OpenStreetMap (Overpass/Photon) ke **Google Maps
+  Places API (New) — Nearby Search** dengan kuota gratis 5.000 panggilan Nearby Search Pro/bulan
+  per project Google Cloud. Aplikasi memakai field mask SKU Pro saja (`id`, `displayName`,
+  `location`, `types`), satu request per pemeriksaan, cache 30 hari (termasuk hasil kosong), dan
+  batas lokal **200 panggilan per perangkat per bulan**. API key diisi lewat `local.properties`
+  (`googleMapsApiKey`), env `GOOGLE_MAPS_API_KEY`, atau `-PgoogleMapsApiKey=...` (tidak
+  di-commit); tanpa key, deteksi masjid melaporkan layanan belum dikonfigurasi. Permintaan REST
+  dari Android menyertakan `X-Android-Package` dan `X-Android-Cert` agar API key ber-restriksi
+  Android (package + SHA-1 rilis) diterima. Login/kontribusi OpenStreetMap (OAuth, catatan OSM,
+  editor OSM, dependency `security-crypto`) dihapus; bila masjid belum terpetakan, aplikasi
+  hanya membuka Google Maps pada titik Anda untuk “Tambahkan tempat” (Google tidak punya API
+  tulis gratis). Pesan deteksi masjid kini membedakan “tidak ada masjid di Google Maps dalam
+  radius 1 km”, “layanan belum dikonfigurasi/API key ditolak”, “kuota gratis bulan ini habis”,
+  dan “layanan tidak dapat dihubungi”; data masjid menampilkan atribusi **Powered by Google**.
+  Tanpa perubahan hisab, jadwal, alarm, atau data pengguna.
 - **v1.4.3** — rilis perbaikan di atas v1.4.2: **deteksi masjid diperbaiki** (penyebabnya server
   Overpass tunggal `overpass-api.de` sering membalas 502 “at capacity”). Pencarian masjid
   OpenStreetMap kini memakai beberapa server Overpass dengan failover otomatis (termasuk server
