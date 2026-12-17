@@ -4,7 +4,7 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Dipakai untuk memeriksa pembaruan GitHub dan, hanya bila deteksi masjid
-         diaktifkan pengguna, mencari masjid terdekat dari OpenStreetMap. -->
+         diaktifkan pengguna, mencari masjid terdekat dari Google Maps Places API. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Sengaja TIDAK ada REQUEST_INSTALL_PACKAGES: aplikasi tidak memasang APK
          apa pun (apalagi dirinya sendiri) dari dalam aplikasi. Pembaruan dibuka
@@ -65,13 +65,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- Balik dari login OAuth OpenStreetMap di browser (PKCE). -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="sholatku" android:host="osm-auth" />
             </intent-filter>
         </activity>
 

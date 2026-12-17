@@ -10,7 +10,7 @@
 
 - Aplikasi Android **Pengingat Sholat** (`id.attauhid.sholatku`), Kotlin + Jetpack Compose (Material 3), minSdk 26, target/compileSdk 35, JDK 17.
 - Mengingatkan shalat wajib 5 waktu + sunnah (rawatib, Dhuha, Tahajjud, Witir, Tarawih, dll.) dengan **hisab offline** (algoritma posisi matahari Meeus), dalil Al-Qur'an/hadits bersumber, kompas kiblat, widget, dan progres harian (XP/permata/streak — ditegaskan sebagai penanda aplikasi, **bukan pahala**).
-- Versi terkini: **1.4.3** (`versionCode` 24 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis. Catatan: garis rilis publik sengaja tetap **1.4.\*** meskipun kode memuat fitur 2.x; jangan “membetulkan” nomor versi tanpa instruksi pemilik proyek karena itu menentukan rilis mana yang dianggap lebih baru oleh `Updater`.
+- Versi terkini: **1.4.5** (`versionCode` 25 di `app/build.gradle.kts`). Tiap menaikkan versi: naikkan `versionCode` + `versionName` dan tambah entri di `README.md` → Riwayat rilis. Catatan: garis rilis publik sengaja tetap **1.4.\*** meskipun kode memuat fitur 2.x; jangan “membetulkan” nomor versi tanpa instruksi pemilik proyek karena itu menentukan rilis mana yang dianggap lebih baru oleh `Updater`.
 - Bahasa dokumentasi & UI: Indonesia. Teks dalil wajib bersumber (kitab + nomor hadits); terjemahan mengikuti Kemenag RI.
 
 ## Build & test
@@ -32,6 +32,7 @@ export ANDROID_HOME=/tmp/opencode/android-sdk   # sesuaikan dengan mesin; berisi
 - Dependensi adaptif/notification-suite di-cache Gradle lokal; bila `--offline` gagal resolve, jalankan sekali tanpa `--offline` (repo Google/Maven terjangkau). Dependensi test (Paparazzi/Robolectric/org.json) juga perlu sekali unduh daring sebelum mode `--offline` bersih.
 - Mesin kerja ini memakai JDK 21 (bukan JDK 17) tetapi Gradle 8.9 + AGP 8.7.3 berjalan normal; `sourceCompatibility`/`jvmTarget` proyek tetap 17.
 - `gradle.properties` mengaktifkan build cache + configuration cache + parallel + heap 4GB — build ulang tanpa perubahan sumber selesai dalam hitungan detik. Bila configuration cache bermasalah dengan skrip build, jalankan dengan `--no-configuration-cache` untuk diagnosis (jangan matikan permanen tanpa alasan).
+- **API key Google Maps (Places API New)** tidak di-commit: isi `googleMapsApiKey=...` di `local.properties` (gitignored), atau env `GOOGLE_MAPS_API_KEY`, atau `-PgoogleMapsApiKey=...`. Gradle memasukkannya ke `BuildConfig.GOOGLE_MAPS_API_KEY`; kosong berarti deteksi masjid melaporkan layanan belum dikonfigurasi (build/test tetap jalan).
 - Jangan klaim selesai tanpa menjalankan test yang relevan dan melaporkan hasilnya apa adanya.
 
 ## Arsitektur (peta paket)
@@ -46,7 +47,7 @@ app/src/main/java/id/attauhid/sholatku/
 ├── alarm/               # AlarmScheduler (kanal per jenis), PrayerReceiver (aksi notifikasi),
 │                        # AdhanService/AdhanRules/AdhanActivity, AlarmHealth,
 │                        # KhusyukManager/Receiver/Rules, BootReceiver
-├── location/            # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck (+verifikasi)
+├── location/            # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (Google Places API), MapLinks, MosqueCheck (+verifikasi)
 ├── security/            # AppLock — BiometricPrompt platform (API 29+ untuk BiometricManager)
 ├── update/              # Version + Updater (GitHub Releases; hanya membuka browser, TIDAK memasang APK)
 ├── widget/              # PrayerWidgetProvider, PrayerScheduleWidgetProvider, *TileService (QS)
@@ -73,8 +74,9 @@ app/src/main/java/id/attauhid/sholatku/
 
 - **Hisab**: jangan ubah `PrayerCalculator`/`ScheduleBuilder` tanpa menjalankan `PrayerCalculatorTest` (verifikasi Kemenag: Jakarta 1 Mar 2025 selisih ≤1 mnt dari jadwal resmi). Tanggal Hijriah berganti saat **Maghrib**, bukan tengah malam.
 - **Tanpa self-update**: aplikasi tidak boleh mengunduh/memasang APK sendiri (jangan tambah `REQUEST_INSTALL_PACKAGES`/FileProvider). `Updater` hanya memeriksa GitHub Releases lalu membuka browser.
-- **Offline-first & privasi**: tanpa akun/pelacak/iklan; internet hanya untuk reverse-geocode (cache 30 hari), pencarian masjid OSM saat pemeriksaan, tanda terima Firestore (bila dipakai), dan cek pembaruan saat tombol ditekan.
-- **Pencarian masjid**: `MosqueFinder` memakai daftar endpoint Overpass dengan failover (prioritas regional `ovp.dresel.systems` sesuai benua, lalu mirror global) + cadangan Photon/OSM, validasi JSON (bukan halaman HTML 502), User-Agent jelas, dan cache 30 hari. Jangan kembalikan ke satu endpoint `overpass-api.de` (sering 502/at capacity). Hasil harus membedakan “tidak ada masjid terpetakan”, “gagal jaringan”, dan “ada masjid”; jangan samakan semuanya menjadi `null`. Verifikasi tetap 2 sampel GPS asli berbeda waktu (bukan mock, akurasi ≤100 m, radius ±250 m); kelonggaran fix/last-known hanya untuk memperoleh titik pencarian, bukan untuk melonggarkan verifikasi.
+- **Offline-first & privasi**: tanpa akun/pelacak/iklan; internet hanya untuk reverse-geocode (cache 30 hari), pencarian masjid Google Maps Places API saat pemeriksaan, tanda terima Firestore (bila dipakai), dan cek pembaruan saat tombol ditekan. Tidak ada lagi login/kontribusi/token OpenStreetMap.
+- **Pencarian masjid**: `MosqueFinder` memakai **Google Maps Places API (New) Nearby Search** (`POST places:searchNearby`, `includedTypes=["mosque"]`, radius 1 km, `rankPreference=DISTANCE`, maks 20). Field mask dibatasi ke `places.id,places.displayName,places.location,places.types` = SKU **Nearby Search Pro** (kuota gratis 5.000 panggilan/bulan per project Google Cloud); **jangan** menambah field telepon/website/rating/jam buka/ulasan (naik ke Enterprise, gratis hanya 1.000/bulan) dan jangan menambah request kedua per pemeriksaan. API key dari `BuildConfig.GOOGLE_MAPS_API_KEY` (lihat bagian build); batasi di Google Cloud ke Android app (package + SHA-1 rilis) dan API `Places API (New)` saja. Panggilan REST dari aplikasi **wajib** mengirim header `X-Android-Package` dan `X-Android-Cert` (SHA-1 sertifikat APK, huruf besar tanpa titik dua) — tanpa keduanya Google membalas 403 `PERMISSION_DENIED`. Pengaman kuota: cache 30 hari (termasuk hasil kosong) + batas lokal `GOOGLE_MONTHLY_CALL_BUDGET` = 200 panggilan per perangkat per bulan. Hasil harus membedakan `Found`, `NoneNearby` (“tidak ada masjid terpetakan”), dan `Unavailable(reason)` (`NOT_CONFIGURED`/`QUOTA_EXCEEDED`/`NETWORK`); jangan samakan semuanya menjadi `null`. Verifikasi tetap 2 sampel GPS asli berbeda waktu (bukan mock, akurasi ≤100 m, radius ±250 m); kelonggaran fix/last-known hanya untuk memperoleh titik pencarian, bukan untuk melonggarkan verifikasi.
+- **Tanpa OSM**: fitur login/kontribusi OpenStreetMap sudah dihapus (jangan tambah ulang `OsmAuth`/`OsmContribution`). Untuk masjid yang belum terpetakan, `MapLinks.googleMapsUrl` hanya membuka Google Maps di browser/aplikasi peta (Google tidak punya API tulis gratis). Tampilkan atribusi `Powered by Google` (`MosqueFinder.ATTRIBUTION`) di layar yang menampilkan data masjid.
 - **Pencatatan**: jalur manual, aksi notifikasi, dan deteksi masjid harus konsisten (bukti `EntryEvidence`, jendela qadha hari ini/kemarin, jam meragukan tidak menerima XP). Verifikasi masjid = 2 sampel GPS asli berbeda waktu; mock/akurasi buruk ditolak.
 - Alarm: `requestCode` stabil dari ID (kaggle) + `legacyId`/`legacyRequestCode` untuk membersihkan alarm lama; alarm yatim dari pengaturan lama harus dibuang oleh `isCurrentReminder` di `PrayerReceiver`.
 
@@ -100,4 +102,4 @@ Perbarui `AGENTS.md` (commit bersama perubahan terkait) setiap kali:
 3. Ditemukan jebakan baru (API eksperimental, alias Gradle terlarang, perilaku Paparazzi/lint, dsb.).
 4. Konvensi UI/domain berubah.
 
-Terakhir diperbarui: 2026-12-14 (v1.4.3: deteksi masjid multi-endpoint + cadangan Photon/OSM, pesan hasil akurat, toleransi fix manual; Pengaturan/Beranda/Sunnah/Dalil dipecah menjadi hub kartu + halaman detail).
+Terakhir diperbarui: 2026-12-17 (rilis v1.4.5: pencarian masjid pindah dari OpenStreetMap ke Google Maps Places API New dengan batas gratis 5.000 panggilan Nearby Search Pro/bulan + pagar lokal 200 panggilan/perangkat/bulan; header `X-Android-Package`/`X-Android-Cert` wajib untuk API key ber-restriksi Android; login/kontribusi OSM dihapus, dialog masjid belum terpetakan hanya membuka Google Maps; API key lewat local.properties/env).

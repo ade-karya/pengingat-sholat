@@ -152,6 +152,7 @@ import id.attauhid.sholatku.data.SavedPlacesStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.countryFlag
 import id.attauhid.sholatku.location.LocationAutoRefresh
+import id.attauhid.sholatku.location.MosqueFinder
 import id.attauhid.sholatku.security.AppLock
 import id.attauhid.sholatku.location.MosqueCheck
 import id.attauhid.sholatku.update.AvailableUpdate
@@ -1176,16 +1177,17 @@ private fun MosqueSettingsCard(
             }
         }
         InfoNote(
-            "Bila berada dalam ±250 m dari masjid (data OpenStreetMap), shalat tercatat otomatis " +
+            "Bila berada dalam ±250 m dari masjid (data Google Maps), shalat tercatat otomatis " +
                 "bernama masjidnya: cek manual +10 XP, terdeteksi di masjid +25 XP, melengkapi 5/5 " +
                 "bonus +20 XP. Verifikasi masjid memerlukan 2 sampel GPS asli berbeda waktu; GPS " +
                 "palsu (mock), akurasi >100 m, dan fix kedaluwarsa tidak dihitung untuk verifikasi " +
-                "(cek manual tetap bisa). Koordinat hanya dikirim ke OpenStreetMap saat pemeriksaan " +
-                "(atau saat menekan tombol masjid); tidak ada akun, peringkat, atau pelacakan " +
-                "berkelanjutan. Bila data masjid tidak ditemukan / internet mati, cek manual tetap berjalan. " +
-                "Bila masjid di lokasi Anda belum terpetakan, tombol cek masjid di Beranda " +
-                "menawarkan untuk mengirim catatan ke OpenStreetMap, membuka editor OSM, atau " +
-                "menambahkannya di Google Maps."
+                "(cek manual tetap bisa). Koordinat hanya dikirim ke Google Maps (Places API) saat " +
+                "pemeriksaan (atau saat menekan tombol masjid); tidak ada akun, peringkat, atau " +
+                "pelacakan berkelanjutan. Pencarian memakai kuota gratis Google Maps yang dibatasi " +
+                "per perangkat, jadi pemakaian normal tetap gratis. Bila data masjid tidak ditemukan / " +
+                "internet mati, cek manual tetap berjalan. Bila masjid di lokasi Anda belum " +
+                "terpetakan, tombol cek masjid di Beranda menawarkan untuk membuka Google Maps guna " +
+                "menambahkan tempat di titik Anda. Data masjid: Google Maps (${MosqueFinder.ATTRIBUTION})."
         )
         Spacer(Modifier.height(10.dp))
         ClockIntegritySection()
@@ -1924,7 +1926,8 @@ private fun PrivacyInfoCard() {
             "Tidak ada akun dan tidak ada pelacakan. Koordinat dan nama wilayah hanya disimpan di perangkat; " +
                 "internet hanya dipakai saat Anda menekan “Periksa pembaruan”, saat lokasi pertama " +
                 "dibaca untuk menemukan negara/provinsi/kota Anda, dan — hanya bila deteksi masjid " +
-                "diaktifkan atau Anda menekan tombol masjid — untuk mencari masjid terdekat di OpenStreetMap.",
+                "diaktifkan atau Anda menekan tombol masjid — untuk mencari masjid terdekat di Google Maps " +
+                "(Places API).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -2066,8 +2069,8 @@ private fun CreditsCard() {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "Data masjid: kontributor OpenStreetMap (ODbL). Nama masjid hanya diambil saat " +
-                "pemeriksaan masjid dan tidak disimpan di server mana pun.",
+            "Data masjid: Google Maps (${MosqueFinder.ATTRIBUTION}). Nama masjid hanya diambil " +
+                "saat pemeriksaan masjid dan tidak disimpan di server mana pun.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

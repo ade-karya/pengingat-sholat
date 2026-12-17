@@ -20,6 +20,23 @@ val releaseStoreFile = keystoreProperties.getProperty("storeFile")
     ?.let { rootProject.file(it) }
     ?.takeIf { it.exists() }
 
+// API key Google Maps Platform (Places API New) untuk pencarian masjid.
+// Tidak pernah di-commit: isi lewat local.properties (googleMapsApiKey=...),
+// env GOOGLE_MAPS_API_KEY, atau -PgoogleMapsApiKey=... saat build.
+// Kosong = fitur deteksi masjid melaporkan layanan belum dikonfigurasi.
+val localProperties = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+}
+val googleMapsApiKey = listOfNotNull(
+    providers.gradleProperty("googleMapsApiKey").orNull,
+    System.getenv("GOOGLE_MAPS_API_KEY"),
+    localProperties.getProperty("googleMapsApiKey"),
+).map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+fun String.asBuildConfigString(): String =
+    replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+
 android {
     namespace = "id.attauhid.sholatku"
     compileSdk = 35
@@ -28,11 +45,17 @@ android {
         applicationId = "id.attauhid.sholatku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.4.3"
+        versionCode = 25
+        versionName = "1.4.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+
+        buildConfigField(
+            "String",
+            "GOOGLE_MAPS_API_KEY",
+            "\"${googleMapsApiKey.asBuildConfigString()}\"",
+        )
     }
 
     signingConfigs {
@@ -97,7 +120,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.m3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.material.icons.extended)
-    implementation(libs.androidx.security.crypto)
     // Fase 3: QR kode masjid (tampil via ZXing, pindai via CameraX + ML Kit bundled).
     implementation(libs.zxing.core)
     implementation(libs.androidx.camera.core)

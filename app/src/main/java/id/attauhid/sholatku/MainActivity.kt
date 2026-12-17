@@ -84,7 +84,6 @@ import id.attauhid.sholatku.data.ProgressStore
 import id.attauhid.sholatku.data.SettingsStore
 import id.attauhid.sholatku.data.prayerTimesFor
 import id.attauhid.sholatku.location.MosqueCheck
-import id.attauhid.sholatku.location.OsmAuth
 import id.attauhid.sholatku.data.ScheduleBuilder
 import id.attauhid.sholatku.data.PrayerKind
 import id.attauhid.sholatku.data.ThemeMode
@@ -112,7 +111,6 @@ class MainActivity : ComponentActivity() {
         store = SettingsStore(this)
         progress = ProgressStore.get(this)
         AlarmScheduler.ensureChannel(this)
-        handleOsmRedirect(intent)
         // Kunci biometrik (opt-in): hanya pada pembuatan baru yang belum
         // pernah terverifikasi; rotasi/rekreasi sesi yang sudah terbuka tidak
         // dikunci ulang. Bila perangkat tidak bisa mengautentikasi, jangan
@@ -122,40 +120,6 @@ class MainActivity : ComponentActivity() {
             !store.biometricEnabled ||
             AppLock.availability(this) != AppLock.Availability.SUCCESS
         showContent()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleOsmRedirect(intent)
-    }
-
-    /** Balik dari login OAuth OpenStreetMap di browser: tukar code -> token. */
-    private fun handleOsmRedirect(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme != "sholatku" || data.host != "osm-auth") return
-        lifecycleScope.launch {
-            OsmAuth.handleRedirect(this@MainActivity, data).fold(
-                onSuccess = { name ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        if (name != null) {
-                            "Berhasil masuk OpenStreetMap sebagai $name"
-                        } else {
-                            "Berhasil masuk OpenStreetMap"
-                        },
-                        Toast.LENGTH_LONG,
-                    ).show()
-                },
-                onFailure = { e ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Gagal masuk OpenStreetMap: ${e.message ?: "kesalahan tidak diketahui"}",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                },
-            )
-        }
     }
 
     private fun showContent() {

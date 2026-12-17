@@ -1,7 +1,10 @@
 package id.attauhid.sholatku.location
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import id.attauhid.sholatku.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,11 +12,12 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -25,6 +29,17 @@ data class Mosque(
     val distanceMeters: Float,
 )
 
+enum class MosqueUnavailableReason {
+    /** API key Google Maps belum diisi atau ditolak (mis. restriction tidak cocok). */
+    NOT_CONFIGURED,
+
+    /** Batas gratis panggilan Google Maps bulan ini sudah habis (lokal atau dari server). */
+    QUOTA_EXCEEDED,
+
+    /** Layanan tidak terjangkau, error HTTP lain, atau jawaban tidak dikenali. */
+    NETWORK,
+}
+
 /**
  * Hasil pencarian masjid terdekat. Tiga keadaan ini sengaja dibedakan agar
  * gangguan layanan peta tidak dilaporkan sebagai “tidak ada masjid”.
@@ -35,7 +50,7 @@ sealed interface MosqueSearchResult {
         val mosque: Mosque,
         /** Berasal dari cache perangkat, bukan hasil jaringan pada panggilan ini. */
         val fromCache: Boolean = false,
-        /** Cache lama dipakai karena seluruh layanan peta tidak terjangkau. */
+        /** Cache lama dipakai karena layanan peta tidak terjangkau. */
         val staleCache: Boolean = false,
     ) : MosqueSearchResult
 
@@ -45,35 +60,42 @@ sealed interface MosqueSearchResult {
         val fromCache: Boolean = false,
     ) : MosqueSearchResult
 
-    /** Seluruh layanan peta gagal dihubungi dan tidak ada cache yang layak dipakai. */
-    data object Unavailable : MosqueSearchResult
+    /** Layanan peta gagal dihubungi/dikonfigurasi dan tidak ada cache yang layak dipakai. */
+    data class Unavailable(
+        val reason: MosqueUnavailableReason = MosqueUnavailableReason.NETWORK,
+    ) : MosqueSearchResult
 }
 
 /**
- * Pencari masjid terdekat dari OpenStreetMap.
+ * Pencari masjid terdekat dari **Google Maps Places API (New) — Nearby Search**.
  *
- * Sumber data:
- * - **Overpass API** dengan failover berurutan. Instance regional
- *   `ovp.dresel.systems` dipilih menurut perkiraan benua (data Geofabrik,
- *   cocok untuk Indonesia/Asia), lalu mirror global. Ini penting karena
- *   `overpass-api.de` sering membalas 502 “at capacity” dan tidak boleh
- *   menjadi satu-satunya pintu.
- * - **Photon** (`photon.komoot.io`) hanya dipakai bila semua endpoint
- *   Overpass gagal atau tidak menemukan apa pun. Photon adalah indeks OSM
- *   berbasis pencarian nama; kita memakai q=masjid/musholla/musala lalu
- *   menyaring radius ≤1 km serta hanya place_of_worship/building=mosque.
- *   Ini menutup masjid yang tidak diberi tag religion=muslim di OSM.
- *
- * Penggunaan wajar: User-Agent jelas, batas waktu total ±22 detik, cache
- * 30 hari (termasuk hasil kosong agar tidak memanggil API berulang), tanpa
- * polling. Bila jaringan gagal, cache lama (meski kedaluwarsa) masih dipakai
- * selama pengguna berada dekat titik cache; cache kosong yang kedaluwarsa
- * tidak dipakai karena tidak dapat dipercaya sebagai “tidak ada masjid”.
+ * - Endpoint `places:searchNearby` dengan `includedTypes=["mosque"]`, radius
+ *   1 km, `rankPreference=DISTANCE`, maksimal 20 hasil. Satu pemeriksaan =
+ *   satu panggilan HTTP.
+ * - Field mask sengaja dibatasi ke `places.id,places.displayName,
+ *   places.location,places.types` (SKU **Nearby Search Pro**). Jangan menambah
+ *   field telepon/website/rating/ulasan karena menaikkan ke SKU Enterprise
+ *   (kuota gratis 1.000/bulan, bukan 5.000/bulan).
+ * - Kuota gratis Google Maps Platform (sejak Maret 2025): 5.000 panggilan
+ *   Nearby Search Pro per bulan per project Google Cloud. Karena API key
+ *   dipakai bersama semua pemasangan, aplikasi membatasi diri
+ *   [GOOGLE_MONTHLY_CALL_BUDGET] panggilan per perangkat per bulan (cache 30
+ *   hari membuat pemakaian normal jauh di bawah itu). Batas ini hanya penjaga
+ *   lokal; pantau juga pemakaian di Google Cloud Console.
+ * - API key diisi lewat `local.properties` (`googleMapsApiKey=...`), env
+ *   `GOOGLE_MAPS_API_KEY`, atau `-PgoogleMapsApiKey=...`; tidak di-commit.
+ *   Batasi key di Google Cloud: Android app (package + SHA-1 rilis) dan API
+ *   `Places API (New)` saja.
+ * - Cache 30 hari (termasuk hasil kosong agar tidak memanggil API berulang).
+ *   Bila jaringan gagal atau kuota habis, cache lama (meski kedaluwarsa) masih
+ *   dipakai selama pengguna berada dekat titik cache; cache kosong yang
+ *   kedaluwarsa tidak dipakai karena tidak dapat dipercaya sebagai “tidak ada
+ *   masjid”.
  *
  * Hanya dipanggil pada pemeriksaan eksplisit: tombol “Saya di masjid sekarang”,
  * atau — bila pengguna mengaktifkan deteksi masjid — pada waktu shalat wajib.
- * Data OSM bersifat sukarela masyarakat: ketepatan nama/koordinat dapat berbeda
- * dari data resmi.
+ * Data Google Maps dapat berbeda dari kondisi lapangan; tampilkan atribusi
+ * “Powered by Google” di layar yang menampilkan hasilnya.
  */
 object MosqueFinder {
     /** Radius pencarian masjid di sekitar pengguna. */
@@ -81,6 +103,16 @@ object MosqueFinder {
 
     /** Pengguna dianggap “di masjid” bila berada dalam jarak ini dari titiknya. */
     const val AT_MOSQUE_RADIUS_METERS = 250f
+
+    /** Atribusi wajib Google Maps Platform untuk data Places. */
+    const val ATTRIBUTION = "Powered by Google"
+
+    /**
+     * Batas panggilan Google Places per perangkat per bulan. Kuota gratis
+     * Nearby Search Pro adalah 5.000/bulan per project (dibagi semua
+     * pengguna), jadi perangkat dibatasi jauh di bawahnya.
+     */
+    internal const val GOOGLE_MONTHLY_CALL_BUDGET = 200
 
     private const val CACHE_MAX_AGE_MS = 30L * 24 * 60 * 60_000L
     private const val CACHE_REUSE_DISTANCE_METERS = 500f
@@ -92,50 +124,34 @@ object MosqueFinder {
      */
     private const val CACHE_EMPTY_REUSE_DISTANCE_METERS = 150f
     private const val CACHE_PREFS = "pengingat_sholat_mosques"
+    private const val QUOTA_MONTH_KEY = "google_quota_month"
+    private const val QUOTA_COUNT_KEY = "google_quota_count"
 
-    /** Toleransi kecil untuk pembulatan `around` Overpass. */
+    /** Toleransi kecil untuk pembulatan radius permintaan Nearby Search. */
     private const val RADIUS_TOLERANCE_METERS = 50f
 
     private const val CONNECT_TIMEOUT_MS = 3_000
-    private const val OVERPASS_READ_TIMEOUT_MS = 6_500
-    private const val PHOTON_READ_TIMEOUT_MS = 4_000
-    private const val MIN_ENDPOINT_BUDGET_MS = 1_500
+    private const val READ_TIMEOUT_MS = 8_000
 
-    /** Batas keseluruhan Overpass; sisanya disiapkan untuk cadangan Photon. */
-    private const val OVERPASS_BUDGET_MS = 16_000L
-    private const val PHOTON_BUDGET_MS = 6_000L
-    private const val TOTAL_NETWORK_BUDGET_MS = 22_000L
-
-    private const val DRESEL_BASE = "https://ovp.dresel.systems"
-    private const val PHOTON_URL = "https://photon.komoot.io/api/"
+    private const val PLACES_NEARBY_URL =
+        "https://places.googleapis.com/v1/places:searchNearby"
 
     /**
-     * Mirror global setelah endpoint regional. Urutan ini dipilih dari yang
-     * paling sering tersedia saat diuji: mirror mail.ru/VK lebih jarang
-     * membalas “at capacity” daripada overpass-api.de.
+     * Field mask SKU Pro (5.000 gratis/bulan). Jangan menambah field
+     * Enterprise (nomor telepon, website, rating, jam buka, ulasan).
      */
-    private val GLOBAL_OVERPASS_ENDPOINTS = listOf(
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-        "https://overpass.private.coffee/api/interpreter",
-        "https://overpass-api.de/api/interpreter",
-    )
+    internal const val PLACE_FIELD_MASK =
+        "places.id,places.displayName,places.location,places.types"
 
-    /** Istilah pencarian Photon; dicoba berurutan dengan batas waktu bersama. */
-    private val PHOTON_TERMS = listOf("masjid", "musholla", "musala")
-
-    private val MOSQUE_NAME_HINTS = listOf(
-        "masjid", "musholla", "mushola", "musholah", "mushala", "musala",
-        "surau", "langgar", "islamic centre", "islamic center",
-    )
-    private val NON_MOSQUE_NAME_HINTS = listOf(
-        "gereja", "church", "cathedral", "katedral", "chapel", "kapel",
-        "pura", "vihara", "wihara", "klenteng", "temple", "kuil",
-        "monastery", "biara", "synagogue", "sinagog",
-    )
+    private const val MAX_RESULT_COUNT = 20
 
     private const val USER_AGENT =
         "PengingatSholat/${BuildConfig.VERSION_NAME} " +
             "(mosque-check; Android; +https://github.com/ade-karya/pengingat-sholat)"
+
+    /** API key tersedia saat build? Bila tidak, jangan panggil jaringan sama sekali. */
+    val isConfigured: Boolean
+        get() = BuildConfig.GOOGLE_MAPS_API_KEY.isNotBlank()
 
     suspend fun nearest(
         context: Context,
@@ -169,64 +185,28 @@ object MosqueFinder {
             }
         }
 
-        val fetched = fetchFromNetwork(latitude, longitude)
-        if (fetched != null) {
-            // Hasil kosong ikut disimpan: ini jawaban sah dari layanan dan
-            // mencegah panggilan berulang di lokasi yang memang tidak ada
-            // masjid terpetakan.
-            saveCache(context, latitude, longitude, now, fetched)
-            return@withContext resultFor(fetched, latitude, longitude)
+        when (val fetched = fetchFromNetwork(context, latitude, longitude)) {
+            is FetchOutcome.Success -> {
+                // Hasil kosong ikut disimpan: ini jawaban sah dari layanan dan
+                // mencegah panggilan berulang di lokasi yang memang tidak ada
+                // masjid terpetakan.
+                saveCache(context, latitude, longitude, now, fetched.mosques)
+                return@withContext resultFor(fetched.mosques, latitude, longitude)
+            }
+            is FetchOutcome.Failure -> {
+                // Jaringan gagal/kuota habis: pakai cache lama bila ada masjid
+                // dan pengguna masih dekat titik cache. Cache kosong kedaluwarsa
+                // tidak cukup dipercaya.
+                staleCache?.let { cached ->
+                    return@withContext resultFor(
+                        cached.mosques, latitude, longitude,
+                        fromCache = true, staleCache = true,
+                    )
+                }
+                return@withContext MosqueSearchResult.Unavailable(fetched.reason)
+            }
         }
-
-        // Jaringan gagal: pakai cache lama bila ada masjid dan pengguna masih
-        // dekat titik cache. Cache kosong kedaluwarsa tidak cukup dipercaya.
-        staleCache?.let { cached ->
-            return@withContext resultFor(
-                cached.mosques, latitude, longitude, fromCache = true, staleCache = true,
-            )
-        }
-        MosqueSearchResult.Unavailable
     }
-
-    /**
-     * Pilih endpoint Overpass menurut perkiraan wilayah. Ini heuristik kasar
-     * (bukan batas negara): tujuannya memakai instance regional dresel yang
-     * paling dekat, lalu jatuh ke mirror global bila koordinat tidak dikenali.
-     */
-    internal fun regionalEndpointFor(latitude: Double, longitude: Double): String? = when {
-        // Asia Timur/Tenggara/Selatan (Indonesia, Malaysia, India, Jepang, dst.).
-        latitude in -11.5..62.0 && longitude in 95.0..180.0 ->
-            "$DRESEL_BASE/api-as/interpreter"
-        latitude in 5.0..45.0 && longitude in 60.0..95.0 ->
-            "$DRESEL_BASE/api-as/interpreter"
-        // Oseania (Australia, Selandia Baru, Pasifik).
-        latitude in -50.0..-11.5 && longitude in 110.0..180.0 ->
-            "$DRESEL_BASE/api-oc/interpreter"
-        // Eropa (termasuk sebagian Turki).
-        latitude in 36.0..72.0 && longitude in -25.0..45.0 ->
-            "$DRESEL_BASE/api/interpreter"
-        // Afrika; Jazirah Arab (lat >12° LU dan timur 35° BT) bukan Afrika,
-        // jadi dibiarkan jatuh ke mirror global agar tidak salah database.
-        latitude in -35.0..37.0 && longitude in -20.0..52.0 &&
-            !(latitude > 12.0 && longitude > 35.0) ->
-            "$DRESEL_BASE/api-af/interpreter"
-        // Amerika Tengah (bagian sempit; Meksiko utara masuk Amerika Utara).
-        latitude in 7.0..18.0 && longitude in -92.0..-77.0 ->
-            "$DRESEL_BASE/api-ca/interpreter"
-        // Amerika Utara.
-        latitude in 15.0..75.0 && longitude in -170.0..-50.0 ->
-            "$DRESEL_BASE/api-na/interpreter"
-        // Amerika Selatan.
-        latitude in -56.0..13.0 && longitude in -82.0..-34.0 ->
-            "$DRESEL_BASE/api-sa/interpreter"
-        else -> null
-    }
-
-    internal fun overpassEndpoints(latitude: Double, longitude: Double): List<String> =
-        buildList {
-            regionalEndpointFor(latitude, longitude)?.let { add(it) }
-            addAll(GLOBAL_OVERPASS_ENDPOINTS)
-        }.distinct()
 
     /**
      * Status cache untuk titik pencarian saat ini.
@@ -275,202 +255,222 @@ object MosqueFinder {
 
     // --------------------------------------------------------------- jaringan
 
-    /**
-     * @return daftar masjid (boleh kosong) bila ada layanan yang menjawab sah,
-     *         atau null bila seluruh layanan gagal/limpas.
-     */
-    private fun fetchFromNetwork(latitude: Double, longitude: Double): List<Mosque>? {
-        val started = System.currentTimeMillis()
-        val overpass = fetchFromOverpass(latitude, longitude, started + OVERPASS_BUDGET_MS)
-        if (!overpass.isNullOrEmpty()) return overpass
-
-        // Overpass gagal atau kosong: coba indeks nama Photon, hanya sekali
-        // per pemeriksaan (tanpa polling/retry berulang).
-        val photonDeadline = minOf(
-            started + TOTAL_NETWORK_BUDGET_MS,
-            System.currentTimeMillis() + PHOTON_BUDGET_MS,
-        )
-        val photon = fetchFromPhoton(latitude, longitude, photonDeadline)
-
-        return when {
-            photon != null && photon.isNotEmpty() -> photon
-            // Overpass menjawab sah (walau kosong): itu jawaban yang lebih
-            // lengkap daripada Photon yang mungkin tidak sempat dihubungi.
-            overpass != null -> overpass
-            else -> photon
-        }
+    private sealed interface FetchOutcome {
+        data class Success(val mosques: List<Mosque>) : FetchOutcome
+        data class Failure(val reason: MosqueUnavailableReason) : FetchOutcome
     }
 
-    private fun fetchFromOverpass(
+    private fun fetchFromNetwork(
+        context: Context,
         latitude: Double,
         longitude: Double,
-        deadline: Long,
-    ): List<Mosque>? {
-        val around = "%d,%.6f,%.6f".format(Locale.US, SEARCH_RADIUS_METERS, latitude, longitude)
-        val query = "[out:json][timeout:15];(" +
-            "node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:$around);" +
-            "way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:$around);" +
-            "relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:$around);" +
-            "node[\"building\"=\"mosque\"](around:$around);" +
-            "way[\"building\"=\"mosque\"](around:$around);" +
-            "relation[\"building\"=\"mosque\"](around:$around);" +
-            ");out center tags;"
-        val body = "data=" + URLEncoder.encode(query, Charsets.UTF_8.name())
-
-        for (endpoint in overpassEndpoints(latitude, longitude)) {
-            val remaining = (deadline - System.currentTimeMillis()).toInt()
-            if (remaining < MIN_ENDPOINT_BUDGET_MS) break
-            val text = runCatching {
-                postForm(
-                    endpoint = endpoint,
-                    body = body,
-                    connectTimeoutMs = min(CONNECT_TIMEOUT_MS, remaining),
-                    readTimeoutMs = min(OVERPASS_READ_TIMEOUT_MS, remaining),
-                )
-            }.getOrNull() ?: continue
-
-            // Halaman HTML 502/at-capacity atau JSON tanpa “elements” bukan
-            // jawaban sah: lanjut ke endpoint berikutnya.
-            val parsed = parseOverpassPayload(text, latitude, longitude) ?: continue
-            return parsed
+    ): FetchOutcome {
+        if (!isConfigured) {
+            return FetchOutcome.Failure(MosqueUnavailableReason.NOT_CONFIGURED)
         }
-        return null
+        // Hitung percobaan sebelum mengirim agar kegagalan berulang pun tidak
+        // pernah melewati batas gratis.
+        if (!consumeMonthlyBudget(context, System.currentTimeMillis())) {
+            return FetchOutcome.Failure(MosqueUnavailableReason.QUOTA_EXCEEDED)
+        }
+        val body = nearbySearchRequestBody(latitude, longitude)
+        return try {
+            val text = postJson(
+                url = PLACES_NEARBY_URL,
+                body = body,
+                apiKey = BuildConfig.GOOGLE_MAPS_API_KEY,
+                androidPackage = context.packageName,
+                androidCert = signingCertSha1(context),
+            )
+            val parsed = parsePlacesPayload(text, latitude, longitude)
+            if (parsed != null) {
+                FetchOutcome.Success(parsed)
+            } else {
+                FetchOutcome.Failure(MosqueUnavailableReason.NETWORK)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (http: PlacesHttpException) {
+            FetchOutcome.Failure(unavailableReasonForHttpCode(http.code))
+        } catch (_: Exception) {
+            FetchOutcome.Failure(MosqueUnavailableReason.NETWORK)
+        }
     }
 
-    private fun fetchFromPhoton(
-        latitude: Double,
-        longitude: Double,
-        deadline: Long,
-    ): List<Mosque>? {
-        val found = ArrayList<Mosque>()
-        var attempted = 0
-        var succeeded = 0
-
-        for (term in PHOTON_TERMS) {
-            val remaining = (deadline - System.currentTimeMillis()).toInt()
-            if (remaining < MIN_ENDPOINT_BUDGET_MS) break
-            attempted++
-            val url = PHOTON_URL +
-                "?q=" + URLEncoder.encode(term, Charsets.UTF_8.name()) +
-                "&lat=%.6f&lon=%.6f&limit=20".format(Locale.US, latitude, longitude)
-            val text = runCatching {
-                getJson(
-                    url = url,
-                    connectTimeoutMs = min(CONNECT_TIMEOUT_MS, remaining),
-                    readTimeoutMs = min(PHOTON_READ_TIMEOUT_MS, remaining),
-                )
-            }.getOrNull() ?: continue
-
-            val parsed = parsePhotonPayload(text, latitude, longitude) ?: continue
-            succeeded++
-            found += parsed
-        }
-
-        if (found.isNotEmpty()) return found
-        // “Tidak ada masjid” hanya boleh disimpulkan bila semua istilah
-        // pencarian benar-benar dijawab; sebagian gagal = layanan bermasalah.
-        return if (attempted == PHOTON_TERMS.size && succeeded == attempted) emptyList() else null
-    }
-
-    private fun postForm(
-        endpoint: String,
+    private fun postJson(
+        url: String,
         body: String,
-        connectTimeoutMs: Int,
-        readTimeoutMs: Int,
+        apiKey: String,
+        androidPackage: String,
+        androidCert: String?,
     ): String {
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = connectTimeoutMs
-            readTimeout = readTimeoutMs
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
             doOutput = true
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Goog-Api-Key", apiKey)
+            setRequestProperty("X-Goog-FieldMask", PLACE_FIELD_MASK)
             setRequestProperty("User-Agent", USER_AGENT)
+            // Restriksi API key Android (package + SHA-1) diverifikasi Google
+            // dari dua header ini. Tanpa keduanya, Places membalas 403.
+            setRequestProperty("X-Android-Package", androidPackage)
+            if (!androidCert.isNullOrBlank()) {
+                setRequestProperty("X-Android-Cert", androidCert)
+            }
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("Overpass HTTP $code")
+            if (code !in 200..299) throw PlacesHttpException(code)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun getJson(url: String, connectTimeoutMs: Int, readTimeoutMs: Int): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = connectTimeoutMs
-            readTimeout = readTimeoutMs
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", USER_AGENT)
+    private class PlacesHttpException(val code: Int) : IOException("Places HTTP $code")
+
+    /**
+     * SHA-1 sertifikat penanda tangan APK (huruf besar, tanpa titik dua),
+     * format yang diharapkan header `X-Android-Cert`.
+     */
+    private fun signingCertSha1(context: Context): String? = runCatching {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES,
+            )
+            val signingInfo = info.signingInfo
+            if (signingInfo == null) {
+                null
+            } else if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
         }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw IOException("Photon HTTP $code")
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
+        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return@runCatching null
+        MessageDigest.getInstance("SHA-1")
+            .digest(certBytes)
+            .joinToString("") { "%02X".format(it) }
+    }.getOrNull()
+
+    internal fun unavailableReasonForHttpCode(code: Int): MosqueUnavailableReason = when (code) {
+        401, 403 -> MosqueUnavailableReason.NOT_CONFIGURED
+        429 -> MosqueUnavailableReason.QUOTA_EXCEEDED
+        else -> MosqueUnavailableReason.NETWORK
+    }
+
+    /** Body Nearby Search (New); murni agar bisa diuji tanpa jaringan. */
+    internal fun nearbySearchRequestBody(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int = SEARCH_RADIUS_METERS,
+    ): String = JSONObject()
+        .put("includedTypes", JSONArray().put("mosque"))
+        .put("maxResultCount", MAX_RESULT_COUNT)
+        .put("rankPreference", "DISTANCE")
+        .put("languageCode", "id")
+        .put(
+            "locationRestriction",
+            JSONObject().put(
+                "circle",
+                JSONObject()
+                    .put(
+                        "center",
+                        JSONObject()
+                            .put("latitude", latitude)
+                            .put("longitude", longitude),
+                    )
+                    .put("radius", radiusMeters.toDouble()),
+            ),
+        )
+        .toString()
+
+    // ------------------------------------------------------------------ kuota
+
+    internal fun quotaMonthKey(nowMillis: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US)
+        cal.timeInMillis = nowMillis
+        return "%04d-%02d".format(
+            Locale.US,
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+        )
+    }
+
+    internal fun canSpendMonthlyBudget(month: String, storedMonth: String?, used: Int): Boolean =
+        storedMonth != month || used < GOOGLE_MONTHLY_CALL_BUDGET
+
+    internal fun nextMonthlyUsage(month: String, storedMonth: String?, used: Int): Int =
+        if (storedMonth == month) used.coerceAtLeast(0) + 1 else 1
+
+    private fun consumeMonthlyBudget(context: Context, nowMillis: Long): Boolean {
+        val prefs = context.applicationContext
+            .getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+        val month = quotaMonthKey(nowMillis)
+        val storedMonth = prefs.getString(QUOTA_MONTH_KEY, null)
+        val used = prefs.getInt(QUOTA_COUNT_KEY, 0)
+        if (!canSpendMonthlyBudget(month, storedMonth, used)) return false
+        prefs.edit()
+            .putString(QUOTA_MONTH_KEY, month)
+            .putInt(QUOTA_COUNT_KEY, nextMonthlyUsage(month, storedMonth, used))
+            .apply()
+        return true
     }
 
     // ---------------------------------------------------------------- parser
 
     /** Parser murni (tanpa Android) agar bisa diuji di JVM. */
-    internal fun parseOverpass(jsonText: String, centerLat: Double, centerLng: Double): List<Mosque> {
-        val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return emptyList()
-        val elements = root.optJSONArray("elements") ?: return emptyList()
-        return parseOverpassElements(elements, centerLat, centerLng)
-    }
+    internal fun parsePlaces(jsonText: String, centerLat: Double, centerLng: Double): List<Mosque> =
+        parsePlacesPayload(jsonText, centerLat, centerLng) ?: emptyList()
 
     /**
-     * Seperti [parseOverpass], tetapi null berarti respons bukan jawaban
-     * Overpass yang sah (mis. halaman HTML 502 atau JSON tanpa elements).
+     * Seperti [parsePlaces], tetapi null berarti respons bukan jawaban Places
+     * yang sah (bukan JSON, halaman HTML, atau berisi objek `error`).
+     * Respons `{}` atau `{"places":[]}` adalah jawaban sah “tidak ada masjid”.
      */
-    internal fun parseOverpassPayload(
+    internal fun parsePlacesPayload(
         jsonText: String,
         centerLat: Double,
         centerLng: Double,
     ): List<Mosque>? {
         val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        val elements = root.optJSONArray("elements") ?: return null
-        return runCatching { parseOverpassElements(elements, centerLat, centerLng) }.getOrNull()
+        if (root.has("error")) return null
+        if (!root.has("places") || root.isNull("places")) return emptyList()
+        val places = root.optJSONArray("places") ?: return null
+        return runCatching { parsePlacesArray(places, centerLat, centerLng) }.getOrNull()
     }
 
-    private fun parseOverpassElements(
-        elements: JSONArray,
+    private fun parsePlacesArray(
+        places: JSONArray,
         centerLat: Double,
         centerLng: Double,
     ): List<Mosque> {
         val result = ArrayList<Mosque>()
-        for (i in 0 until elements.length()) {
-            val element = elements.optJSONObject(i) ?: continue
-            val lat = when {
-                element.has("lat") -> element.optDouble("lat")
-                element.has("center") -> element.optJSONObject("center")?.optDouble("lat") ?: continue
-                else -> continue
-            }
-            val lng = when {
-                element.has("lon") -> element.optDouble("lon")
-                element.has("center") -> element.optJSONObject("center")?.optDouble("lon") ?: continue
-                else -> continue
-            }
-            if (lat == 0.0 || lng == 0.0 || lat.isNaN() || lng.isNaN()) continue
-
-            val tags = element.optJSONObject("tags") ?: JSONObject()
-            val isMosque = tags.optString("building") == "mosque" ||
-                (tags.optString("amenity") == "place_of_worship" &&
-                    tags.optString("religion").let { it.isBlank() || it == "muslim" || it == "islam" })
-            if (!isMosque) continue
+        for (i in 0 until places.length()) {
+            val place = places.optJSONObject(i) ?: continue
+            if (!hasMosqueType(place)) continue
+            val location = place.optJSONObject("location") ?: continue
+            val lat = location.optDouble("latitude", Double.NaN)
+            val lng = location.optDouble("longitude", Double.NaN)
+            if (lat.isNaN() || lng.isNaN() || (lat == 0.0 && lng == 0.0)) continue
 
             val distance = haversineMeters(centerLat, centerLng, lat, lng)
             if (distance > SEARCH_RADIUS_METERS + RADIUS_TOLERANCE_METERS) continue
 
-            val name = tags.optString("name").trim().ifBlank {
-                tags.optString("addr:street").trim().let { street ->
-                    if (street.isNotBlank()) "Masjid di $street" else "Masjid"
-                }
-            }
+            val name = place.optJSONObject("displayName")
+                ?.optString("text")
+                ?.trim()
+                .orEmpty()
+                .ifBlank { "Masjid" }
             result += Mosque(
                 name = name,
                 latitude = lat,
@@ -481,72 +481,14 @@ object MosqueFinder {
         return sortedDistinct(result)
     }
 
-    /**
-     * Parser murni untuk jawaban Photon. Photon hanya memberi osm_key/osm_value
-     * tanpa tag religion, jadi place_of_worship diterima bila namanya jelas
-     * masjid/musholla/musala dan bukan nama rumah ibadah lain. Bangunan dengan
-     * building=mosque selalu diterima.
-     */
-    internal fun parsePhoton(jsonText: String, centerLat: Double, centerLng: Double): List<Mosque> {
-        val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return emptyList()
-        val features = root.optJSONArray("features") ?: return emptyList()
-        return parsePhotonFeatures(features, centerLat, centerLng)
-    }
-
-    internal fun parsePhotonPayload(
-        jsonText: String,
-        centerLat: Double,
-        centerLng: Double,
-    ): List<Mosque>? {
-        val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        val features = root.optJSONArray("features") ?: return null
-        return runCatching { parsePhotonFeatures(features, centerLat, centerLng) }.getOrNull()
-    }
-
-    private fun parsePhotonFeatures(
-        features: JSONArray,
-        centerLat: Double,
-        centerLng: Double,
-    ): List<Mosque> {
-        val result = ArrayList<Mosque>()
-        for (i in 0 until features.length()) {
-            val feature = features.optJSONObject(i) ?: continue
-            val properties = feature.optJSONObject("properties") ?: continue
-            val name = properties.optString("name").trim()
-            if (name.isBlank()) continue
-            if (!isMosquePhoton(properties, name)) continue
-
-            val geometry = feature.optJSONObject("geometry") ?: continue
-            if (geometry.optString("type") != "Point") continue
-            val coordinates = geometry.optJSONArray("coordinates") ?: continue
-            if (coordinates.length() < 2) continue
-            val lng = coordinates.optDouble(0)
-            val lat = coordinates.optDouble(1)
-            if (lat == 0.0 || lng == 0.0 || lat.isNaN() || lng.isNaN()) continue
-
-            val distance = haversineMeters(centerLat, centerLng, lat, lng)
-            if (distance > SEARCH_RADIUS_METERS) continue
-
-            result += Mosque(
-                name = name,
-                latitude = lat,
-                longitude = lng,
-                distanceMeters = distance,
-            )
+    /** Bila field `types` ada, terima hanya tempat bertipe `mosque`. */
+    private fun hasMosqueType(place: JSONObject): Boolean {
+        val types = place.optJSONArray("types") ?: return true
+        if (types.length() == 0) return true
+        for (i in 0 until types.length()) {
+            if (types.optString(i) == "mosque") return true
         }
-        return sortedDistinct(result)
-    }
-
-    private fun isMosquePhoton(properties: JSONObject, name: String): Boolean {
-        val key = properties.optString("osm_key")
-        val value = properties.optString("osm_value")
-        if (key == "building" && value == "mosque") return true
-        if (key != "amenity" || value != "place_of_worship") return false
-
-        val normalized = name.lowercase(Locale.US)
-        val looksLikeMosque = MOSQUE_NAME_HINTS.any { normalized.contains(it) }
-        val looksLikeOther = NON_MOSQUE_NAME_HINTS.any { normalized.contains(it) }
-        return looksLikeMosque && !looksLikeOther
+        return false
     }
 
     private fun sortedDistinct(mosques: List<Mosque>): List<Mosque> = mosques

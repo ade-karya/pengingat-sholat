@@ -2,7 +2,7 @@
 
 Aplikasi Android (Kotlin + Jetpack Compose) yang mengingatkan — bekerja **offline untuk hisab
 dan pengingat**; internet hanya dipakai untuk membaca nama wilayah dari GPS, mencari masjid
-terdekat (OpenStreetMap, hanya bila deteksi masjid diaktifkan/ditekan), dan memeriksa pembaruan
+terdekat (Google Maps Places API, hanya bila deteksi masjid diaktifkan/ditekan), dan memeriksa pembaruan
 aplikasi di Pengaturan (hanya saat tombol ditekan) — yang mengingatkan:
 
 - **Shalat wajib 5 waktu** — Subuh, Dzuhur/Jumat, Ashar, Maghrib, Isya
@@ -123,7 +123,7 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
   (Subuh ±20 mnt, Dzuhur ±35 mnt, Jumat ±30 mnt, Ashar ±25 mnt, Maghrib ±20 mnt, Isya ±30 mnt;
   pemeriksaan saat adzan, +10 menit, dan 3 menit sebelum rentang berakhir). Pencatatan masjid hanya
   terjadi bila **≥2 sampel GPS asli berbeda waktu** berada dalam ±250 m dari masjid yang sama (data
-  OpenStreetMap); GPS palsu (mock), akurasi >100 m, dan fix kedaluwarsa (>2 menit) tidak dihitung
+  Google Maps); GPS palsu (mock), akurasi >100 m, dan fix kedaluwarsa (>2 menit) tidak dihitung
   untuk verifikasi. Tombol “Saya di masjid sekarang” di Beranda memakai izin “saat aplikasi dibuka”,
   memeriksa shalat terakhir yang waktunya sudah masuk, dan mengambil sampai 3 sampel berjeda ±20 detik
 - **Integritas catatan di perangkat**: setiap catatan fardhu menyimpan bukti (sumber manual/GPS,
@@ -262,7 +262,7 @@ Makkah 1 Maret 2025 tepat: 05:25 / 12:33 / 18:25 / 19:55. Lihat `PrayerCalculato
    pada jam shalat”** di Pengaturan; dipakai satu kali per pemeriksaan pada rentang adzan→Ba'diyah.
    Matikan sakelar kapan pun untuk mencabutnya.
 5. **Internet** — hanya untuk membaca nama wilayah (sekali, tersimpan 30 hari), mencari masjid di
-   OpenStreetMap saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
+   Google Maps (Places API) saat pemeriksaan masjid, dan memeriksa pembaruan saat tombol ditekan.
 6. **Foreground service media playback, wake lock & layar penuh** — hanya berjalan saat rekaman
    adzan pengingat diputar pada shalat wajib (bila sakelarnya diaktifkan). Izin layar penuh dapat
    dicabut kapan pun di Pengaturan sistem; tanpa izin itu pengingat tetap tampil sebagai notifikasi.
@@ -318,7 +318,7 @@ app/src/main/java/id/attauhid/sholatku/
 │   ├── Store.kt             # pengaturan lokal (SharedPreferences) + detail wilayah
 │   ├── LocationDetails.kt   # negara/provinsi/kota + bendera kode ISO
 │   └── ProgressStore.kt     # jurnal harian, streak, XP, level, nama masjid, bukti & integritas
-├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (OSM), MosqueCheck, MosqueVerification
+├── location/                # LocationAutoRefresh, ReverseGeocoder, MosqueFinder (Google Places API), MapLinks, MosqueCheck, MosqueVerification
 ├── update/                  # Version + Updater (GitHub Releases; membuka halaman rilis resmi di browser, tidak memasang APK)
 ├── alarm/                   # AlarmScheduler, PrayerReceiver, BootReceiver, AdhanRules/AdhanService/AdhanActivity (rekaman pengingat adzan), AlarmHealth (pusat keandalan), KhusyukRules/KhusyukManager/KhusyukReceiver (mode khusyuk)
 ├── widget/                  # widget layar utama + ubin Quick Settings \u201cSholat Berikutnya\u201d
@@ -377,9 +377,30 @@ firebase emulators:start      # uji lokal: firestore 8080, hosting 5000 (functio
 per tanda terima≤ 8 KiB (rules); satu batch = 2 tulis Firestore per tanda terima, jauh di bawah
 kuota tulis harian Spark untuk skala komunitas; hosting hanya statis. Di aplikasi, simpan/
 periksa tanda terima lewat Pengaturan → Masjid & Nilai → Laporan → “Tanda terima Firestore”.
+Pencarian masjid memakai Google Maps Places API (New) **Nearby Search Pro** yang punya kuota
+gratis 5.000 panggilan/bulan per project Google Cloud; aplikasi memakai field mask SKU Pro saja,
+cache 30 hari, satu request per pemeriksaan, dan membatasi 200 panggilan per perangkat per bulan.
+API key tidak di-commit — isi `googleMapsApiKey=...` di `local.properties` (atau env
+`GOOGLE_MAPS_API_KEY`) dan batasi key di Google Cloud ke package Android + SHA-1 rilis serta API
+`Places API (New)`.
 
 ## Riwayat rilis
 
+- **v1.4.5** — pencarian masjid beralih dari OpenStreetMap (Overpass/Photon) ke **Google Maps
+  Places API (New) — Nearby Search** dengan kuota gratis 5.000 panggilan Nearby Search Pro/bulan
+  per project. Aplikasi memakai field mask SKU Pro saja (`id`, `displayName`, `location`,
+  `types`), satu request per pemeriksaan, cache 30 hari (termasuk hasil kosong), dan batas lokal
+  **200 panggilan per perangkat per bulan**. API key diisi lewat `local.properties`
+  (`googleMapsApiKey`), env `GOOGLE_MAPS_API_KEY`, atau `-PgoogleMapsApiKey=...` (tidak
+  di-commit); tanpa key, deteksi masjid melaporkan layanan belum dikonfigurasi. Permintaan REST
+  dari Android menyertakan `X-Android-Package` dan `X-Android-Cert` agar API key ber-restriksi
+  Android (package + SHA-1 rilis) diterima. Login/kontribusi OpenStreetMap (OAuth, catatan OSM,
+  editor OSM, dependency `security-crypto`) dihapus; bila masjid belum terpetakan, aplikasi
+  hanya membuka Google Maps pada titik Anda untuk “Tambahkan tempat” (Google tidak punya API
+  tulis gratis). Pesan deteksi masjid kini membedakan “tidak ada masjid di Google Maps dalam
+  radius 1 km”, “layanan belum dikonfigurasi/API key ditolak”, “kuota gratis bulan ini habis”,
+  dan “layanan tidak dapat dihubungi”; data masjid menampilkan atribusi **Powered by Google**.
+  Tanpa perubahan hisab, jadwal, alarm, atau verifikasi 2 sampel GPS.
 - **v1.4.3** — rilis perbaikan deteksi masjid & layar bertingkat: pencarian masjid
   OpenStreetMap kini memakai beberapa server Overpass dengan failover otomatis (termasuk
   server regional Asia), cadangan Photon/OSM bila semua server sibuk, cache yang tetap

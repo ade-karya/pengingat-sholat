@@ -137,35 +137,35 @@ class FeatureRulesTest {
     }
 
     @Test
-    fun parser_overpass_menyaring_dan_mengurutkan() {
+    fun parser_places_menyaring_dan_mengurutkan() {
         val json = """
             {
-              "elements": [
+              "places": [
                 {
-                  "type": "way",
-                  "center": {"lat": -6.2150, "lon": 106.8500},
-                  "tags": {"amenity": "place_of_worship", "religion": "muslim", "name": "Masjid Jauh"}
+                  "displayName": {"text": "Masjid Jauh", "languageCode": "id"},
+                  "location": {"latitude": -6.2150, "longitude": 106.8500},
+                  "types": ["mosque", "place_of_worship"]
                 },
                 {
-                  "type": "node",
-                  "lat": -6.2080, "lon": 106.8460,
-                  "tags": {"amenity": "place_of_worship", "religion": "muslim", "name": "Masjid Agung"}
+                  "displayName": {"text": "Masjid Agung", "languageCode": "id"},
+                  "location": {"latitude": -6.2080, "longitude": 106.8460},
+                  "types": ["mosque"]
                 },
                 {
-                  "type": "node",
-                  "lat": -6.2090, "lon": 106.8470,
-                  "tags": {"amenity": "place_of_worship", "religion": "christian", "name": "Gereja"}
+                  "displayName": {"text": "Gereja"},
+                  "location": {"latitude": -6.2090, "longitude": 106.8470},
+                  "types": ["church"]
                 },
                 {
-                  "type": "way",
-                  "center": {"lat": -6.3000, "lon": 106.9000},
-                  "tags": {"building": "mosque", "name": "Masjid Di Luar Radius"}
+                  "displayName": {"text": "Masjid Di Luar Radius"},
+                  "location": {"latitude": -6.3000, "longitude": 106.9000},
+                  "types": ["mosque"]
                 }
               ]
             }
         """.trimIndent()
 
-        val mosques = MosqueFinder.parseOverpass(json, -6.2088, 106.8456)
+        val mosques = MosqueFinder.parsePlaces(json, -6.2088, 106.8456)
         assertEquals(2, mosques.size)
         assertEquals("Masjid Agung", mosques[0].name)
         assertTrue(mosques[0].distanceMeters < 200f)

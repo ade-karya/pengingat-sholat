@@ -3,129 +3,164 @@ package id.attauhid.sholatku
 import id.attauhid.sholatku.location.Mosque
 import id.attauhid.sholatku.location.MosqueFinder
 import id.attauhid.sholatku.location.MosqueSearchResult
+import id.attauhid.sholatku.location.MosqueUnavailableReason
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 /**
  * Aturan murni pencarian masjid (tanpa Android/jaringan) agar regresi
- * endpoint, parser, radius, dan pemilihan hasil dapat diuji deterministik.
+ * parser Google Places, body permintaan, radius, kuota, dan pemilihan hasil
+ * dapat diuji deterministik.
  */
 class MosqueFinderTest {
     private val jakartaLat = -6.2088
     private val jakartaLng = 106.8456
 
     @Test
-    fun parser_overpass_menolak_html_dan_json_tanpa_elements() {
-        // Halaman 502/at-capacity dari mirror bukan jawaban sah.
-        assertNull(MosqueFinder.parseOverpassPayload("<html>502 Bad Gateway</html>", jakartaLat, jakartaLng))
+    fun parser_places_menolak_html_dan_error_tapi_kosong_sah() {
+        assertNull(MosqueFinder.parsePlacesPayload("<html>502 Bad Gateway</html>", jakartaLat, jakartaLng))
         assertNull(
-            MosqueFinder.parseOverpassPayload(
-                """{"remark":"runtime error: database unavailable"}""",
+            MosqueFinder.parsePlacesPayload(
+                """{"error":{"code":403,"status":"PERMISSION_DENIED","message":"API key not valid"}}""",
                 jakartaLat,
                 jakartaLng,
-            )
+            ),
         )
+        assertNull(MosqueFinder.parsePlacesPayload("""{"places":"bukan array"}""", jakartaLat, jakartaLng))
 
-        // JSON sah dengan elements kosong adalah “tidak ada masjid”, bukan error.
-        val empty = MosqueFinder.parseOverpassPayload(
-            """{"version":0.6,"elements":[]}""", jakartaLat, jakartaLng,
-        )
+        // Jawaban sah tanpa masjid: Google mengembalikan {} atau {"places":[]}.
+        val empty = MosqueFinder.parsePlacesPayload("""{"places":[]}""", jakartaLat, jakartaLng)
         assertTrue(empty != null && empty.isEmpty())
+        val noPlacesField = MosqueFinder.parsePlacesPayload("{}", jakartaLat, jakartaLng)
+        assertTrue(noPlacesField != null && noPlacesField.isEmpty())
+        assertTrue(MosqueFinder.parsePlaces("bukan json", jakartaLat, jakartaLng).isEmpty())
     }
 
     @Test
-    fun parser_overpass_menyaring_radius_dengan_toleransi_kecil() {
-        // 0,0091° lintang ≈ 1.012 m (masih dalam toleransi around 50 m);
+    fun parser_places_menyaring_radius_tipe_dan_memberi_nama_cadangan() {
+        // 0,0091° lintang ≈ 1.012 m (masih dalam toleransi radius 50 m);
         // 0,0095° ≈ 1.056 m (di luar radius + toleransi).
         val json = """
             {
-              "elements": [
-                {"type":"node","lat":$jakartaLat,"lon":$jakartaLng,
-                 "tags":{"amenity":"place_of_worship","religion":"muslim","name":"Masjid Dekat"}},
-                {"type":"node","lat":${jakartaLat - 0.0091},"lon":$jakartaLng,
-                 "tags":{"building":"mosque","name":"Masjid Batas"}},
-                {"type":"node","lat":${jakartaLat - 0.0095},"lon":$jakartaLng,
-                 "tags":{"building":"mosque","name":"Masjid Luar"}}
-              ]
-            }
-        """.trimIndent()
-
-        val mosques = MosqueFinder.parseOverpass(json, jakartaLat, jakartaLng)
-        assertEquals(listOf("Masjid Dekat", "Masjid Batas"), mosques.map { it.name })
-    }
-
-    @Test
-    fun parser_photon_menerima_masjid_dan_menolak_rumah_ibadah_lain() {
-        val json = """
-            {
-              "type": "FeatureCollection",
-              "features": [
+              "places": [
                 {
-                  "properties": {"osm_key":"amenity","osm_value":"place_of_worship","name":"Masjid Al-Ikhlas"},
-                  "geometry": {"type":"Point","coordinates":[106.8456,-6.2088]}
+                  "displayName": {"text": "Masjid Dekat", "languageCode": "id"},
+                  "location": {"latitude": $jakartaLat, "longitude": $jakartaLng},
+                  "types": ["mosque", "place_of_worship"]
                 },
                 {
-                  "properties": {"osm_key":"amenity","osm_value":"place_of_worship","name":"Musholla Al-Falah"},
-                  "geometry": {"type":"Point","coordinates":[106.8460,-6.2090]}
+                  "displayName": {"text": "Masjid Batas"},
+                  "location": {"latitude": ${jakartaLat - 0.0091}, "longitude": $jakartaLng},
+                  "types": ["mosque"]
                 },
                 {
-                  "properties": {"osm_key":"building","osm_value":"mosque","name":"Bangunan Masjid"},
-                  "geometry": {"type":"Point","coordinates":[106.8462,-6.2092]}
+                  "displayName": {"text": "Masjid Luar"},
+                  "location": {"latitude": ${jakartaLat - 0.0095}, "longitude": $jakartaLng},
+                  "types": ["mosque"]
                 },
                 {
-                  "properties": {"osm_key":"amenity","osm_value":"place_of_worship","name":"Gereja Santo Yusuf"},
-                  "geometry": {"type":"Point","coordinates":[106.8464,-6.2094]}
+                  "displayName": {"text": "Gereja Dekat"},
+                  "location": {"latitude": $jakartaLat, "longitude": $jakartaLng},
+                  "types": ["church"]
                 },
                 {
-                  "properties": {"osm_key":"building","osm_value":"yes","name":"Masjid Tanpa Tag"},
-                  "geometry": {"type":"Point","coordinates":[106.8466,-6.2096]}
+                  "displayName": {"text": "   "},
+                  "location": {"latitude": ${jakartaLat - 0.0005}, "longitude": $jakartaLng},
+                  "types": ["mosque"]
+                },
+                {
+                  "displayName": {"text": "Tanpa Lokasi"},
+                  "types": ["mosque"]
                 }
               ]
             }
         """.trimIndent()
 
-        val mosques = MosqueFinder.parsePhoton(json, jakartaLat, jakartaLng)
+        val mosques = MosqueFinder.parsePlaces(json, jakartaLat, jakartaLng)
         assertEquals(
-            listOf("Masjid Al-Ikhlas", "Musholla Al-Falah", "Bangunan Masjid"),
+            listOf("Masjid Dekat", "Masjid", "Masjid Batas"),
             mosques.map { it.name },
         )
-        // Urut dari yang terdekat.
         assertTrue(mosques[0].distanceMeters <= mosques[1].distanceMeters)
         assertTrue(mosques[1].distanceMeters <= mosques[2].distanceMeters)
     }
 
     @Test
-    fun parser_photon_memfilter_radius_satu_kilometer() {
-        // Photon memakai radius ketat 1 km: 0,0089° ≈ 990 m diterima,
-        // 0,0091° ≈ 1.012 m ditolak.
-        val json = """
-            {
-              "features": [
-                {
-                  "properties": {"osm_key":"amenity","osm_value":"place_of_worship","name":"Masjid Dalam"},
-                  "geometry": {"type":"Point","coordinates":[106.8456,${jakartaLat - 0.0089}]}
-                },
-                {
-                  "properties": {"osm_key":"amenity","osm_value":"place_of_worship","name":"Masjid Luar"},
-                  "geometry": {"type":"Point","coordinates":[106.8456,${jakartaLat - 0.0091}]}
-                }
-              ]
-            }
-        """.trimIndent()
-
-        val mosques = MosqueFinder.parsePhoton(json, jakartaLat, jakartaLng)
-        assertEquals(listOf("Masjid Dalam"), mosques.map { it.name })
+    fun body_nearby_search_memakai_tipe_masjid_dan_radius_satu_kilometer() {
+        val root = JSONObject(MosqueFinder.nearbySearchRequestBody(jakartaLat, jakartaLng))
+        val types = root.getJSONArray("includedTypes")
+        assertEquals(1, types.length())
+        assertEquals("mosque", types.getString(0))
+        assertEquals(20, root.getInt("maxResultCount"))
+        assertEquals("DISTANCE", root.getString("rankPreference"))
+        assertEquals("id", root.getString("languageCode"))
+        val circle = root.getJSONObject("locationRestriction").getJSONObject("circle")
+        assertEquals(1000.0, circle.getDouble("radius"), 0.001)
+        val center = circle.getJSONObject("center")
+        assertEquals(jakartaLat, center.getDouble("latitude"), 0.000001)
+        assertEquals(jakartaLng, center.getDouble("longitude"), 0.000001)
     }
 
     @Test
-    fun parser_photon_menolak_html_dan_wajib_ada_features() {
-        assertNull(MosqueFinder.parsePhotonPayload("<html>502</html>", jakartaLat, jakartaLng))
-        assertNull(MosqueFinder.parsePhotonPayload("""{"type":"FeatureCollection"}""", jakartaLat, jakartaLng))
+    fun field_mask_tetap_sku_pro_tanpa_field_enterprise() {
+        val mask = MosqueFinder.PLACE_FIELD_MASK
+        assertTrue(mask.contains("places.displayName"))
+        assertTrue(mask.contains("places.location"))
+        assertTrue(mask.contains("places.types"))
+        listOf(
+            "nationalPhoneNumber", "internationalPhoneNumber", "websiteUri",
+            "rating", "userRatingCount", "regularOpeningHours", "reviews",
+        ).forEach { field ->
+            assertFalse("Field $field menaikkan SKU ke Enterprise", mask.contains(field))
+        }
+    }
 
-        val empty = MosqueFinder.parsePhotonPayload("""{"features":[]}""", jakartaLat, jakartaLng)
-        assertTrue(empty != null && empty.isEmpty())
+    @Test
+    fun kuota_bulanan_lokal_dihitung_dan_direset_ganti_bulan() {
+        val budget = MosqueFinder.GOOGLE_MONTHLY_CALL_BUDGET
+        assertTrue(budget in 1..5000)
+
+        val dec = Instant.parse("2026-12-17T12:00:00Z").toEpochMilli()
+        val jan = Instant.parse("2027-01-02T00:00:01Z").toEpochMilli()
+        assertEquals("2026-12", MosqueFinder.quotaMonthKey(dec))
+        assertEquals("2027-01", MosqueFinder.quotaMonthKey(jan))
+
+        assertTrue(MosqueFinder.canSpendMonthlyBudget("2026-12", null, 0))
+        assertTrue(MosqueFinder.canSpendMonthlyBudget("2026-12", "2026-12", budget - 1))
+        assertFalse(MosqueFinder.canSpendMonthlyBudget("2026-12", "2026-12", budget))
+        assertTrue(MosqueFinder.canSpendMonthlyBudget("2027-01", "2026-12", budget))
+
+        assertEquals(6, MosqueFinder.nextMonthlyUsage("2026-12", "2026-12", 5))
+        assertEquals(1, MosqueFinder.nextMonthlyUsage("2027-01", "2026-12", budget))
+    }
+
+    @Test
+    fun alasan_unavailable_dari_kode_http() {
+        assertEquals(
+            MosqueUnavailableReason.NOT_CONFIGURED,
+            MosqueFinder.unavailableReasonForHttpCode(403),
+        )
+        assertEquals(
+            MosqueUnavailableReason.NOT_CONFIGURED,
+            MosqueFinder.unavailableReasonForHttpCode(401),
+        )
+        assertEquals(
+            MosqueUnavailableReason.QUOTA_EXCEEDED,
+            MosqueFinder.unavailableReasonForHttpCode(429),
+        )
+        assertEquals(
+            MosqueUnavailableReason.NETWORK,
+            MosqueFinder.unavailableReasonForHttpCode(500),
+        )
+        assertEquals(
+            MosqueUnavailableReason.NETWORK,
+            MosqueFinder.unavailableReasonForHttpCode(400),
+        )
     }
 
     @Test
@@ -188,40 +223,6 @@ class MosqueFinderTest {
         assertEquals(
             MosqueFinder.CacheReuse.NONE,
             MosqueFinder.cacheReuse(ageMs = fortyDays, centerDistanceMeters = 100f, mosqueCount = 0),
-        )
-    }
-
-    @Test
-    fun endpoint_regional_dipilih_sesuai_perkiraan_benua() {
-        assertEquals(
-            "https://ovp.dresel.systems/api-as/interpreter",
-            MosqueFinder.regionalEndpointFor(-6.2088, 106.8456), // Jakarta
-        )
-        assertEquals(
-            "https://ovp.dresel.systems/api/interpreter",
-            MosqueFinder.regionalEndpointFor(48.8566, 2.3522), // Paris
-        )
-        assertEquals(
-            "https://ovp.dresel.systems/api-na/interpreter",
-            MosqueFinder.regionalEndpointFor(40.7128, -74.0060), // New York
-        )
-        assertEquals(
-            "https://ovp.dresel.systems/api-oc/interpreter",
-            MosqueFinder.regionalEndpointFor(-33.8688, 151.2093), // Sydney
-        )
-        assertEquals(
-            "https://ovp.dresel.systems/api-sa/interpreter",
-            MosqueFinder.regionalEndpointFor(-23.5505, -46.6333), // São Paulo
-        )
-        assertEquals(
-            "https://ovp.dresel.systems/api-af/interpreter",
-            MosqueFinder.regionalEndpointFor(-1.2864, 36.8172), // Nairobi
-        )
-        // Jazirah Arab tidak dipetakan ke database Afrika; pakai mirror global.
-        assertNull(MosqueFinder.regionalEndpointFor(24.7136, 46.6753)) // Riyadh
-        assertEquals(
-            "https://ovp.dresel.systems/api-as/interpreter",
-            MosqueFinder.overpassEndpoints(-6.2088, 106.8456).first(),
         )
     }
 }
